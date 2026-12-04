@@ -17,7 +17,7 @@ from PySide6.QtCore import Qt, QSize, QUrl, QObject, Signal, QSignalBlocker, QRu
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap, QPainter, QImage, QImageReader, QDesktopServices, QKeySequence, QShortcut, QTextDocument
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QToolButton,
+    QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QToolButton, QButtonGroup,
     QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget, QLineEdit, QTableWidget,
     QTableWidgetItem, QHeaderView, QAbstractItemView, QCheckBox, QFileDialog,
     QMessageBox, QDialog, QTextBrowser, QProgressBar, QComboBox, QScrollArea,
@@ -133,14 +133,19 @@ def date_text(value):
 STYLE = '''
 QWidget {font-family: "Segoe UI";font-size: 13px;color:#242424;}
 QMainWindow, QDialog {background:#ffffff;}
-QFrame#Sidebar {background:#f7f8f7;border-right:1px solid #e8ebe8;}
-QLabel#Brand {font-size:18px;font-weight:650;}
+QFrame#Sidebar {background:#f8f9f8;border-right:1px solid #e6e9e6;}
+QLabel#SidebarMark {background:#ffffff;border:1px solid #e2e8e3;border-radius:9px;}
+QLabel#Brand {font-size:17px;font-weight:650;color:#222824;}
+QFrame#SidebarDivider {background:#e5e9e5;}
+QFrame#SidebarInfo {border-top:1px solid #e5e9e5;}
+QLabel#SidebarStorage {font-size:12px;font-weight:600;color:#3d4841;}
+QLabel#SidebarDetails {font-size:12px;color:#58635b;}
+QLabel#SidebarVersion {font-size:11px;color:#616b64;}
 QLabel#Muted {color:#646e67;font-size:12px;}
 QLabel#PageTitle {font-size:36px;font-weight:650;color:#202521;}
 QLabel#ConversationSummary {font-size:14px;color:#59635d;}
 QLabel#EmptyStateTitle {font-size:18px;font-weight:650;color:#26312a;}
 QLabel#SectionHeading {font-size:16px;font-weight:650;color:#26312a;}
-QLabel#SidebarStorage {font-size:12px;font-weight:600;color:#38463d;}
 QLabel#Subtitle {font-size:14px;color:#686868;}
 QFrame#Card {background:white;border:1px solid #e6e6e4;border-radius:13px;}
 QPushButton#ConversationTitle {text-align:left;background:transparent;border:1px solid transparent;border-radius:4px;padding:0 0 0 1px;font-size:14px;font-weight:600;color:#202020;}
@@ -162,10 +167,12 @@ QPushButton[primary="true"]:disabled {background:#ededeb;color:#898989;border-co
 QPushButton[primary="true"]:disabled:hover {background:#ededeb;}
 QPushButton#RestoreOptions {padding-right:28px;}
 QPushButton#RestoreOptions::menu-indicator {subcontrol-position:right center;right:11px;}
-QPushButton#Nav {text-align:left;border:0;background:transparent;padding:12px 15px;border-radius:9px;font-size:14px;font-weight:500;}
-QPushButton#Nav[compact="true"] {text-align:center;padding:12px 0;}
-QPushButton#Nav:checked {background:#e5eee8;color:#233d2e;font-weight:650;}
-QPushButton#Nav:hover {background:#efefec;}
+QPushButton#Nav {text-align:left;border:1px solid transparent;background:transparent;padding:0 11px;min-height:38px;max-height:38px;
+  border-radius:8px;color:#3c4740;font-size:14px;font-weight:500;}
+QPushButton#Nav[compact="true"] {text-align:center;padding:0;}
+QPushButton#Nav:hover {background:#eff2ef;}
+QPushButton#Nav:checked {background:#e8eee9;border-color:#dbe5dd;color:#243a30;font-weight:650;}
+QPushButton#Nav:focus {border-color:#6e8979;}
 QToolButton {background:transparent;border:none;border-radius:7px;padding:5px;}
 QToolButton:hover {background:#eaeae7;}
 QToolButton:checked {background:#202020;}
@@ -496,28 +503,7 @@ class VaultWindow(QMainWindow):
     def build_ui(self):
         central = QWidget(); self.setCentralWidget(central)
         shell = QHBoxLayout(central); shell.setContentsMargins(0, 0, 0, 0); shell.setSpacing(0)
-        self.sidebar = QFrame(); self.sidebar.setObjectName('Sidebar'); self.sidebar.setFixedWidth(228)
-        self.side_layout = QVBoxLayout(self.sidebar); self.side_layout.setContentsMargins(18, 25, 18, 18); self.side_layout.setSpacing(7)
-        brand = QHBoxLayout(); logo = QLabel(); logo.setPixmap(icon('vault', size=27).pixmap(27, 27)); brand.addWidget(logo)
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.brand_name = label('Codex Backup', 'Brand')
-        brand.addWidget(self.brand_name, 1); self.side_layout.addLayout(brand); self.side_layout.addSpacing(30)
-        self.nav = {}
-        sections = [('Conversas', 'chat'), ('Backups', 'layers'), ('Nuvem', 'cloud'), ('Restaurar', 'restore'), ('Histórico', 'history'), ('Configurações', 'settings')]
-        for index, (title, symbol) in enumerate(sections, start=1):
-            item = QPushButton('  ' + title); item.setObjectName('Nav'); item.setIcon(icon(symbol, size=21)); item.setIconSize(QSize(21, 21)); item.setCheckable(True)
-            item.setAccessibleName(title)
-            item.setToolTip(title)
-            item.setCursor(Qt.CursorShape.PointingHandCursor); item.clicked.connect(lambda checked=False, i=index: self.navigate(i))
-            self.side_layout.addWidget(item); self.nav[index] = item
-        self.side_layout.addStretch()
-        self.sidebar_info = QWidget()
-        info = QVBoxLayout(self.sidebar_info); info.setContentsMargins(0, 0, 0, 0); info.setSpacing(7)
-        info.addWidget(label('Backups locais', 'SidebarStorage'))
-        self.storage_label = label('Nenhum backup salvo', 'Muted'); info.addWidget(self.storage_label)
-        info.addSpacing(10)
-        info.addWidget(label('Versão ' + APP_VERSION, 'Muted')); self.side_layout.addWidget(self.sidebar_info)
-        shell.addWidget(self.sidebar)
+        shell.addWidget(self.make_sidebar())
         self.body = QVBoxLayout(); shell.addLayout(self.body, 1)
         self.profile_bar = QWidget()
         breadcrumb = QHBoxLayout(self.profile_bar); breadcrumb.setContentsMargins(0, 0, 0, 0)
@@ -539,6 +525,66 @@ class VaultWindow(QMainWindow):
         self.body.addWidget(self.activity_footer)
         self.cloud_expand_shortcut = QShortcut(QKeySequence('F11'), self, activated=self.toggle_cloud_expanded)
         self.navigate(1)
+
+    def make_sidebar(self):
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName('Sidebar')
+        self.side_layout = QVBoxLayout(self.sidebar)
+        self.side_layout.setSpacing(4)
+
+        brand = QHBoxLayout()
+        brand.setContentsMargins(5, 0, 5, 0)
+        brand.setSpacing(9)
+        logo = label('', 'SidebarMark')
+        logo.setFixedSize(34, 34)
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        logo.setPixmap(icon('vault', '#345247', 22).pixmap(22, 22))
+        brand.addWidget(logo)
+        self.brand_name = label('Codex Backup', 'Brand')
+        brand.addWidget(self.brand_name, 1)
+        self.side_layout.addLayout(brand)
+        self.side_layout.addSpacing(18)
+
+        self.nav = QButtonGroup(self.sidebar)
+        self.nav.idClicked.connect(self.navigate)
+        sections = (('Conversas', 'chat'), ('Backups', 'layers'), ('Nuvem', 'cloud'),
+                    ('Restaurar', 'restore'), ('Histórico', 'history'), ('Configurações', 'settings'))
+        for index, (title, symbol) in enumerate(sections, start=1):
+            if index == 5:
+                divider = QFrame()
+                divider.setObjectName('SidebarDivider')
+                divider.setFixedHeight(1)
+                self.side_layout.addSpacing(6)
+                self.side_layout.addWidget(divider)
+                self.side_layout.addSpacing(6)
+            item = button('  ' + title)
+            item.setIcon(icon(symbol, '#44554c', 18))
+            item.setIconSize(QSize(18, 18))
+            item.setObjectName('Nav')
+            item.setCheckable(True)
+            item.setAccessibleName(title)
+            item.setToolTip(title)
+            self.nav.addButton(item, index)
+            self.side_layout.addWidget(item)
+
+        self.side_layout.addStretch()
+        self.sidebar_info = QFrame()
+        self.sidebar_info.setObjectName('SidebarInfo')
+        info = QVBoxLayout(self.sidebar_info)
+        info.setContentsMargins(5, 12, 5, 0)
+        info.setSpacing(4)
+        storage_heading = QHBoxLayout()
+        storage_heading.addWidget(label('Backups locais', 'SidebarStorage'), 1)
+        version = label(APP_VERSION, 'SidebarVersion')
+        version.setAccessibleName(f'Versão {APP_VERSION}')
+        version.setToolTip(f'Versão {APP_VERSION}')
+        storage_heading.addWidget(version)
+        info.addLayout(storage_heading)
+        self.storage_label = label('Nenhum backup salvo', 'SidebarDetails')
+        self.storage_label.setWordWrap(True)
+        info.addWidget(self.storage_label)
+        self.side_layout.addWidget(self.sidebar_info)
+        return self.sidebar
 
     def make_dashboard(self):
         page, layout = self.workspace_layout()
@@ -962,7 +1008,7 @@ class VaultWindow(QMainWindow):
         self.search.selectAll()
 
     def navigate(self, index):
-        for i, item in self.nav.items(): item.setChecked(i == index)
+        self.nav.button(index).setChecked(True)
         self.pages.setCurrentIndex(index - 1)
         self.update_workspace_layout(index == 3)
         if index == 2: self.fill_backups()
@@ -971,11 +1017,11 @@ class VaultWindow(QMainWindow):
 
     def update_workspace_layout(self, cloud):
         self.sidebar.setVisible(not (cloud and self.cloud_expanded))
-        self.sidebar.setFixedWidth(72 if cloud else 228)
-        self.side_layout.setContentsMargins(*(10, 18, 10, 16) if cloud else (18, 25, 18, 18))
+        self.sidebar.setFixedWidth(72 if cloud else 216)
+        self.side_layout.setContentsMargins(*(10, 14, 10, 16) if cloud else (12, 18, 12, 16))
         self.brand_name.setVisible(not cloud)
         self.sidebar_info.setVisible(not cloud)
-        for item in self.nav.values():
+        for item in self.nav.buttons():
             if bool(item.property('compact')) != cloud:
                 item.setProperty('compact', cloud)
                 item.setText('' if cloud else '  ' + item.accessibleName())
