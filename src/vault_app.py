@@ -40,6 +40,9 @@ CLOUD_TABS = (
     ('Icedrive', 'snowflake', 'https://icedrive.net/dashboard'),
 )
 
+# Reserve room for a 32 px menu button and the horizontal item padding.
+TABLE_ACTION_COLUMN_WIDTH = 64
+
 def documents_folder():
     path = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
     return Path(path) if path else Path.home() / 'Documents'
@@ -750,7 +753,7 @@ class VaultWindow(ChromeWindow):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        for col, width in [(0, 52), (2, 100), (3, 165), (4, 90), (5, 48)]:
+        for col, width in [(0, 52), (2, 100), (3, 165), (4, 90), (5, TABLE_ACTION_COLUMN_WIDTH)]:
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed); self.table.setColumnWidth(col, width)
         self.table.cellDoubleClicked.connect(lambda row, column: self.preview_chat(self.visible_chats[row]) if row < len(self.visible_chats) else None)
         self.chat_stack.addWidget(self.table)
@@ -816,8 +819,11 @@ class VaultWindow(ChromeWindow):
         page, layout = self.page_layout('Backups', 'Confira suas cópias locais e abra arquivos .cvault.', new_backup)
         actions = QHBoxLayout(); actions.addWidget(button('Abrir pasta de backups', callback=self.open_backup_folder)); actions.addWidget(button('Abrir arquivo .cvault', callback=self.open_backup_file)); actions.addStretch(); layout.addLayout(actions)
         self.backup_table = QTableWidget(0, 5); self.backup_table.setHorizontalHeaderLabels(['Arquivo', 'Criado em', 'Conversas', 'Tamanho', '']); self.style_table(self.backup_table)
-        self.backup_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for i, width in [(1, 165), (2, 94), (3, 94), (4, 48)]: self.backup_table.setColumnWidth(i, width)
+        header = self.backup_table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
+        for column, width in [(1, 165), (2, 94), (3, 94), (4, TABLE_ACTION_COLUMN_WIDTH)]:
+            self.backup_table.setColumnWidth(column, width)
         self.backup_table.cellDoubleClicked.connect(lambda row, _: self.load_backup(self.backups[row], preview=True) if row < len(self.backups) else None)
         self.backup_results = self.table_with_empty_state(self.backup_table, 'Nenhum backup nesta lista', 'Crie um backup ou abra um arquivo .cvault que você já tem.')
         layout.addWidget(self.backup_results, 1)
