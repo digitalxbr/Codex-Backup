@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable
 
-APP_VERSION = '1.2.16'
+APP_VERSION = '1.2.17'
 FORMAT = 'codex-vault/1'
 UUID_RE = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', re.I)
 HISTORY_TABLES = ('thread_turns', 'thread_items', 'thread_realtime_items', 'thread_history_projection_state')
@@ -313,23 +313,45 @@ class Catalog:
             return self._messages[chat.id]
         result = []
         fallback = []
+        messages = []
+        active_scope = None
+
+        def finish_turn():
+            has_events = any(message.role in ('user', 'assistant') for _, message in result)
+            chosen = result if has_events else sorted(result + fallback, key=lambda entry: entry[0])
+            messages.extend(message for _, message in chosen)
+            result.clear()
+            fallback.clear()
+
         pending_images = []
         generated_ids = set()
         generated = {}
         if self.history_file.exists():
             scopes = {rollout_id(path) for path, _ in self.lineage(chat.canonical)}
             with connect_readonly(self.history_file) as connection:
-                for row in connection.execute("SELECT thread_id,rollout_ordinal,item_json FROM thread_items WHERE item_type='imageGeneration' AND thread_id IN (" + ','.join('?' for _ in scopes) + ')', tuple(scopes)):
-                    generated[(row['thread_id'], row['rollout_ordinal'])] = json.loads(row['item_json'])
-        for record in self.records(chat):
+                fields = {row['name'] for row in connection.execute('PRAGMA table_info(thread_items)')}
+                if {'thread_id', 'rollout_ordinal', 'item_json', 'item_type'} <= fields:
+                    for row in connection.execute("SELECT thread_id,rollout_ordinal,item_json FROM thread_items WHERE item_type='imageGeneration' AND thread_id IN (" + ','.join('?' for _ in scopes) + ')', tuple(scopes)):
+                        try:
+                            item = json.loads(row['item_json'])
+                        except (ValueError, TypeError):
+                            continue
+                        if isinstance(item, dict):
+                            generated[(row['thread_id'], row['rollout_ordinal'])] = item
+        for position, record in enumerate(self.records(chat)):
             payload = record.get('payload', {})
             kind = record.get('type')
+            scope = record.get('_vault_scope')
+            if scope != active_scope or (kind == 'event_msg' and payload.get('type') == 'task_started'):
+                finish_turn()
+                pending_images = []
+                active_scope = scope
             timestamp = record.get('timestamp', '')
             body = payload.get('item', payload) if kind == 'response_item' else payload
             if kind == 'response_item' and body.get('type') == 'message' and body.get('role') in ('user', 'assistant'):
                 text = '\n'.join(part.get('text', '') for part in body.get('content', []) if part.get('type') in ('input_text', 'output_text', 'text'))
-                imgs = [part['image_url'] for part in body.get('content', []) if part.get('type') == 'input_image']
-                fallback.append(Message(body['role'], text, timestamp, imgs))
+                imgs = [part['image_url'] for part in body.get('content', []) if part.get('type') == 'input_image' and part.get('image_url')]
+                fallback.append((position, Message(body['role'], text, timestamp, imgs)))
                 if body['role'] == 'user':
                     pending_images = imgs
             if kind == 'event_msg' and payload.get('type') == 'item_completed':
@@ -338,10 +360,10 @@ class Catalog:
                 if item_kind == 'usermessage':
                     content = item.get('content', [])
                     text = '\n'.join(part.get('text', '') for part in content if part.get('type') == 'text')
-                    local = [part['path'] for part in content if str(part.get('type', '')).replace('_', '').lower() == 'localimage']
+                    local = [part['path'] for part in content if str(part.get('type', '')).replace('_', '').lower() == 'localimage' and part.get('path')]
                     images = pending_images if len(pending_images) == len(local) and local else local
                     pending_images = []
-                    result.append(Message('user', text, timestamp, images))
+                    result.append((position, Message('user', text, timestamp, images)))
                 elif item_kind == 'agentmessage':
                     text = item.get('text')
                     if not isinstance(text, str):
@@ -349,7 +371,7 @@ class Catalog:
                         text = content if isinstance(content, str) else '\n'.join(
                             part.get('text', '') for part in content
                             if isinstance(part, dict) and str(part.get('type', '')).replace('_', '').lower() in ('text', 'outputtext'))
-                    result.append(Message('assistant', text, timestamp))
+                    result.append((position, Message('assistant', text, timestamp)))
                 elif item_kind == 'extension' and (record.get('_vault_scope'), record.get('ordinal')) not in generated:
                     def find_generated(value):
                         if isinstance(value, dict):
@@ -358,7 +380,7 @@ class Catalog:
                                 location = value.get('saved_path') or value.get('savedPath')
                                 if location and location not in generated_ids:
                                     generated_ids.add(location)
-                                    result.append(Message('image', 'Imagem gerada', timestamp, [location]))
+                                result.append((position, Message('image', 'Imagem gerada', timestamp, [location])))
                             for child in value.values():
                                 find_generated(child)
                         elif isinstance(value, list):
@@ -370,8 +392,9 @@ class Catalog:
                 location = generated_item.get('savedPath')
                 if location and location not in generated_ids:
                     generated_ids.add(location)
-                    result.append(Message('image', 'Imagem gerada', timestamp, [location]))
-        self._messages[chat.id] = result or fallback
+                    result.append((position, Message('image', 'Imagem gerada', timestamp, [location])))
+        finish_turn()
+        self._messages[chat.id] = messages
         return self._messages[chat.id]
 
     def collect_media(self, selected, progress=None):
@@ -398,7 +421,10 @@ class Catalog:
             for part in parts:
                 value = part.get('image_url') if isinstance(part, dict) and part.get('type') == 'input_image' else None
                 if isinstance(value, str) and value.startswith('data:image/') and ';base64,' in value:
-                    found.append(base64.b64decode(value.split(',', 1)[1], validate=True))
+                    try:
+                        found.append(base64.b64decode(value.split(',', 1)[1], validate=True))
+                    except ValueError:
+                        found.append(None)
             return found
         paths = []
         for chat in selected:
@@ -418,7 +444,7 @@ class Catalog:
                         item = payload.get('item', {})
                         item_kind = str(item.get('type', '')).replace('_', '').lower()
                         if item_kind == 'usermessage':
-                            originals = [part['path'] for part in item.get('content', []) if str(part.get('type', '')).replace('_', '').lower() == 'localimage']
+                            originals = [part['path'] for part in item.get('content', []) if str(part.get('type', '')).replace('_', '').lower() == 'localimage' and part.get('path')]
                             references.update({normalized_path(path): path for path in originals})
                             if pending and (pending[0] is None or pending[0] + 1 == record.get('ordinal')) and len(originals) == len(pending[1]):
                                 for original, data in zip(originals, pending[1]):

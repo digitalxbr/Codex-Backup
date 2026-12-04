@@ -1,4 +1,4 @@
-CODEX BACKUP 1.2.16 — CONVERSAS E PROJETOS
+CODEX BACKUP 1.2.17 — CONVERSAS E PROJETOS
 
 Aplicativo independente de backup e leitura de conversas, inspirado na referência visual enviada. Não é um produto oficial da OpenAI.
 
@@ -47,5 +47,6 @@ A seção Nuvem abre no Google Drive e oferece abas fixas para GitHub, pCloud, I
 ARQUIVOS E DADOS
 Backups padrão: Documentos\Codex Backup (alterável nas configurações).
 Preferências, cache e relatórios: %LOCALAPPDATA%\CodexBackup.
+Na tela Conversas, marque os chats que deseja copiar. O leitor abre nas mensagens mais recentes e o campo Página permite ir direto a outro trecho. Imagens grandes aparecem em tamanho reduzido, com um link para abrir o original quando disponível. A exportação HTML inclui as imagens disponíveis.
 O .cvault contém texto, imagens e as pastas de trabalho escolhidas, e não é criptografado. O backup de conversas não inclui credenciais do perfil Codex. As pastas dos projetos são copiadas integralmente: arquivos .env, chaves ou outros dados privados existentes nelas também são incluídos.
 O código-fonte entregue não contém conversas, backups reais ou imagens privadas.

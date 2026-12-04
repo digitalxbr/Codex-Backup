@@ -7,20 +7,21 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 from datetime import datetime
 import traceback
 import zipfile
 
 import markdown2
 from PySide6.QtCore import Qt, QSize, QUrl, QObject, Signal, QRunnable, QThreadPool, QTimer, QStorageInfo, QStandardPaths
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap, QPainter, QImageReader, QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap, QPainter, QImage, QImageReader, QDesktopServices, QKeySequence, QShortcut, QTextDocument
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QToolButton,
     QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget, QLineEdit, QTableWidget,
     QTableWidgetItem, QHeaderView, QAbstractItemView, QCheckBox, QFileDialog,
     QMessageBox, QDialog, QTextBrowser, QProgressBar, QComboBox, QScrollArea,
-    QMenu, QSizePolicy, QStyle, QStyleOptionButton, QSplitter, QListWidget, QTabBar,
+    QMenu, QSizePolicy, QStyle, QStyleOptionButton, QSplitter, QListWidget, QTabBar, QSpinBox,
 )
 
 from vault_core import Catalog, VaultEngine, VaultError, app_data, default_home, human_size, normalized_path, now, APP_VERSION
@@ -172,9 +173,6 @@ QTextBrowser {border:0;background:white;padding:10px;}
 QMenu {background:white;border:1px solid #ddd;border-radius:8px;padding:6px;}
 QMenu::item {padding:9px 24px 9px 13px;}
 QMenu::item:selected {background:#efefed;border-radius:5px;}
-QFrame#Segmented {background:#fafaf8;border:1px solid #e2e2de;border-radius:10px;}
-QPushButton#Segment {border:0;background:transparent;padding:8px 17px;border-radius:8px;font-weight:500;}
-QPushButton#Segment:checked {background:#202020;color:white;}
 QLabel#Pill {background:#efefeb;border-radius:6px;padding:4px 8px;color:#686864;font-size:11px;}
 QFrame#Drop {border:1px dashed #c9c9c3;border-radius:14px;background:#fbfbf9;}
 QLabel#Good {color:#21845b;font-size:12px;}
@@ -238,10 +236,28 @@ class CheckHeader(QHeaderView):
             super().mousePressEvent(event)
 
 
+PREVIEW_IMAGE_SIZE = QSize(590, 540)
+
+
+def preview_image_size(size):
+    if not size.isValid() or size.isEmpty():
+        return QSize(240, 160)
+    if size.width() > PREVIEW_IMAGE_SIZE.width() or size.height() > PREVIEW_IMAGE_SIZE.height():
+        return size.scaled(PREVIEW_IMAGE_SIZE, Qt.AspectRatioMode.KeepAspectRatio).expandedTo(QSize(1, 1))
+    return size
+
+
 class SafeBrowser(QTextBrowser):
     def loadResource(self, resource_type, name):
         if name.scheme() in ('http', 'https'):
             return None
+        if resource_type == QTextDocument.ResourceType.ImageResource.value and name.isLocalFile():
+            reader = QImageReader(name.toLocalFile())
+            size = reader.size()
+            if size.isValid():
+                reader.setScaledSize(preview_image_size(size))
+                return reader.read()
+            return QImage()
         return super().loadResource(resource_type, name)
 
 
@@ -249,7 +265,8 @@ class Preview(QDialog):
     def __init__(self, catalog, chat, parent=None):
         super().__init__(parent)
         self.catalog = catalog; self.chat = chat; self.messages = catalog.messages(chat)
-        self.page_size = 60; self.end = len(self.messages)
+        self.page_size = 60
+        self.page_count = max(1, (len(self.messages) + self.page_size - 1) // self.page_size)
         self.setWindowTitle(chat.title + ' — Codex Backup')
         self.resize(1050, 850); self.setMinimumSize(720, 500)
         layout = QVBoxLayout(self); layout.setContentsMargins(24, 20, 24, 16); layout.setSpacing(12)
@@ -259,13 +276,26 @@ class Preview(QDialog):
         self.meta = label('', 'Muted'); layout.addWidget(self.meta)
         self.browser = SafeBrowser(); self.browser.setOpenLinks(False)
         self.browser.anchorClicked.connect(self.open_link); layout.addWidget(self.browser, 1)
-        nav = QHBoxLayout(); self.older = button('Mensagens anteriores', 'left', callback=self.previous)
-        self.newer = button('Mais recentes', 'arrow', callback=self.next)
-        nav.addWidget(self.older); nav.addStretch(); self.counter = label('', 'Muted'); nav.addWidget(self.counter); nav.addStretch(); nav.addWidget(self.newer)
+        nav = QHBoxLayout(); self.older = button('Mensagens anteriores', 'left', callback=lambda: self.page.stepDown())
+        self.newer = button('Mensagens seguintes', 'arrow', callback=lambda: self.page.stepUp())
+        self.page = QSpinBox(); self.page.setRange(1, self.page_count); self.page.setValue(self.page_count)
+        self.page.setAccessibleName('Página da conversa'); self.page.setSuffix(f' de {self.page_count}')
+        self.page.setKeyboardTracking(False); self.page.valueChanged.connect(self.render)
+        nav.addWidget(self.older); nav.addStretch(); nav.addWidget(label('Página')); nav.addWidget(self.page)
+        self.counter = label('', 'Muted'); nav.addWidget(self.counter); nav.addStretch(); nav.addWidget(self.newer)
         layout.addLayout(nav)
         self.render()
+        self.browser.verticalScrollBar().setValue(self.browser.verticalScrollBar().maximum())
 
     def image_path(self, value):
+        if not isinstance(value, str) or not value:
+            return None
+        try:
+            return self.resolve_image(value)
+        except (OSError, ValueError):
+            return None
+
+    def resolve_image(self, value):
         if value.startswith('data:image/') and ';base64,' in value:
             data = base64.b64decode(value.split(',', 1)[1])
             ext = '.png' if data.startswith(b'\x89PNG') else '.jpg'
@@ -282,55 +312,63 @@ class Preview(QDialog):
         path = local_path(value)
         return path if path.is_file() else None
 
-    def document(self, messages, standalone=False):
-        parts = ['<html><head><meta charset="utf-8"><style>body{font-family:Segoe UI,Arial;font-size:14px;color:#262626;line-height:1.65;margin:16px 34px}p{margin:7px 0}pre{background:#f2f2ef;padding:16px;white-space:pre-wrap}code{font-family:Consolas;font-size:12px}h4{margin-bottom:6px}hr{border:0;border-top:1px solid #eeeeea;margin:22px 0}.when{font-size:11px;color:#92928b}blockquote{color:#777;border-left:3px solid #ddd;padding-left:12px}a{color:#316c57}img{border-radius:9px}</style></head><body>']
+    def document_parts(self, messages, standalone=False):
+        yield '<html><head><meta charset="utf-8"><style>body{font-family:Segoe UI,Arial;font-size:14px;color:#262626;margin:12px 14px}p{margin:6px 0}pre{background:#f2f2ef;white-space:pre-wrap}code{font-family:Consolas;font-size:12px}h4{margin:12px 0 5px}.when{color:#626262}blockquote{color:#555}a{color:#316c57}</style></head><body>'
         for message in messages:
             who = 'Você' if message.role == 'user' else 'Codex' if message.role == 'assistant' else 'Imagem gerada'
-            parts.append('<h4>' + who + ' <span class="when"> · ' + html.escape(date_text(message.timestamp)) + '</span></h4>')
+            yield '<h4>' + who + ' <span class="when"> · ' + html.escape(date_text(message.timestamp)) + '</span></h4>'
             text = message.text
             if hasattr(self.catalog, '_preview_media'):
                 from vault_core import rewrite_media
                 text = rewrite_media(text, self.catalog._preview_media, 'text')
-            parts.append(str(markdown2.markdown(text, safe_mode='escape', extras=['fenced-code-blocks', 'tables', 'break-on-newline'])))
+            yield str(markdown2.markdown(text, safe_mode='escape', extras=['fenced-code-blocks', 'tables', 'break-on-newline']))
             for value in message.images:
                 path = self.image_path(value)
-                if not path:
-                    parts.append('<p class="when">Imagem referenciada não disponível nesta cópia.</p>')
+                reader = QImageReader(str(path)) if path else None
+                if not reader or not reader.canRead():
+                    yield '<p class="when">Imagem indisponível ou ilegível nesta cópia.</p>'
                     continue
-                size = QImageReader(str(path)).size()
-                width = min(680, size.width()) if size.isValid() else 500
-                height = int(width * size.height() / size.width()) if size.isValid() and size.width() else 350
-                if height > 650:
-                    width = int(width * 650 / height); height = 650
+                size = preview_image_size(reader.size())
                 if standalone:
-                    mime = 'image/jpeg' if path.suffix.lower() in ('.jpg', '.jpeg') else 'image/png'
-                    source = 'data:' + mime + ';base64,' + base64.b64encode(path.read_bytes()).decode()
+                    image_format = bytes(reader.format()).decode()
+                    mime = {'svg': 'svg+xml', 'jpg': 'jpeg'}.get(image_format, image_format)
+                    try:
+                        source = f'data:image/{mime};base64,' + base64.b64encode(path.read_bytes()).decode()
+                    except OSError:
+                        yield '<p class="when">Imagem indisponível durante a exportação.</p>'
+                        continue
                 else:
                     source = QUrl.fromLocalFile(str(path)).toString()
-                parts.append('<p><img src="' + html.escape(source, quote=True) + '" width="%d" height="%d"></p>' % (width, height))
-            parts.append('<hr>')
-        parts.append('</body></html>')
-        return ''.join(parts)
+                link = html.escape(source, quote=True)
+                yield f'<p><img src="{link}" width="{size.width()}" height="{size.height()}"></p>'
+                if not standalone:
+                    yield f'<p><a href="{link}">Abrir imagem original</a></p>'
+        yield '</body></html>'
 
     def render(self):
-        start = max(0, self.end - self.page_size)
-        self.browser.setHtml(self.document(self.messages[start:self.end]))
+        start = (self.page.value() - 1) * self.page_size
+        end = min(len(self.messages), start + self.page_size)
+        self.browser.setHtml(''.join(self.document_parts(self.messages[start:end])) if self.messages else '<p>Esta conversa não contém mensagens para exibir.</p>')
         self.meta.setText('%s mensagens e imagens · até %s · leitura direta dos arquivos' % (len(self.messages), date_text(self.messages[-1].timestamp) if self.messages else '—'))
-        self.counter.setText('%s–%s de %s' % (start + 1 if self.messages else 0, self.end, len(self.messages)))
-        self.older.setEnabled(start > 0); self.newer.setEnabled(self.end < len(self.messages))
-        self.browser.verticalScrollBar().setValue(self.browser.verticalScrollBar().maximum())
-
-    def previous(self):
-        self.end = max(self.page_size, self.end - self.page_size); self.render()
-
-    def next(self):
-        self.end = min(len(self.messages), self.end + self.page_size); self.render()
+        self.counter.setText('%s–%s de %s' % (start + 1 if self.messages else 0, end, len(self.messages)))
+        self.older.setEnabled(start > 0); self.newer.setEnabled(end < len(self.messages))
+        self.browser.verticalScrollBar().setValue(0)
 
     def export(self):
         filename = ''.join(c for c in self.chat.title if c.isalnum() or c in ' -_')[:70]
         path, _ = QFileDialog.getSaveFileName(self, 'Exportar conversa com imagens', filename + '.html', 'Página HTML (*.html)')
         if path:
-            Path(path).write_text(self.document(self.messages, standalone=True), encoding='utf-8')
+            temporary = None
+            try:
+                with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=Path(path).parent, delete=False) as output:
+                    temporary = Path(output.name)
+                    output.writelines(self.document_parts(self.messages, standalone=True))
+                temporary.replace(path)
+            except OSError as exc:
+                QMessageBox.warning(self, 'Falha ao exportar', str(exc)); return
+            finally:
+                if temporary:
+                    temporary.unlink(missing_ok=True)
             QMessageBox.information(self, 'Exportação concluída', 'A conversa foi salva em HTML, com as imagens disponíveis embutidas.')
 
     def open_link(self, url):
@@ -402,12 +440,12 @@ class VaultWindow(QMainWindow):
         brand = QHBoxLayout(); logo = QLabel(); logo.setPixmap(icon('vault', size=36).pixmap(36, 36)); brand.addWidget(logo)
         brand_text = QVBoxLayout(); brand_text.setSpacing(0); brand_text.addWidget(label('Codex Backup', 'Brand')); brand_text.addWidget(label('Suas conversas, preservadas.', 'Muted'))
         brand.addLayout(brand_text); side.addLayout(brand); side.addSpacing(38)
-        self.nav = []
-        for title, symbol in [('Dashboard', 'home'), ('Conversas', 'chat'), ('Backup', 'layers'), ('Nuvem', 'cloud'), ('Restaurar', 'restore'), ('Histórico', 'history'), ('Configurações', 'settings')]:
-            index = len(self.nav)
+        self.nav = {}
+        sections = [('Conversas', 'chat'), ('Backup', 'layers'), ('Nuvem', 'cloud'), ('Restaurar', 'restore'), ('Histórico', 'history'), ('Configurações', 'settings')]
+        for index, (title, symbol) in enumerate(sections, start=1):
             item = QPushButton('  ' + title); item.setObjectName('Nav'); item.setIcon(icon(symbol, size=21)); item.setIconSize(QSize(21, 21)); item.setCheckable(True)
             item.setCursor(Qt.CursorShape.PointingHandCursor); item.clicked.connect(lambda checked=False, i=index: self.navigate(i))
-            side.addWidget(item); self.nav.append(item)
+            side.addWidget(item); self.nav[index] = item
         side.addStretch()
         storage = QFrame(); storage.setObjectName('Card'); sl = QVBoxLayout(storage); sl.setContentsMargins(14, 15, 14, 15); sl.setSpacing(10)
         heading = QHBoxLayout(); storage_icon = QLabel(); storage_icon.setPixmap(icon('database', size=17).pixmap(17, 17)); heading.addWidget(storage_icon); heading.addWidget(label('Armazenamento', size=10, bold=True)); sl.addLayout(heading)
@@ -417,7 +455,7 @@ class VaultWindow(QMainWindow):
         side.addWidget(label('Versão ' + APP_VERSION, 'Muted')); shell.addWidget(sidebar)
         body = QVBoxLayout(); body.setContentsMargins(28, 20, 28, 16); body.setSpacing(16); shell.addLayout(body, 1)
         breadcrumb = QHBoxLayout(); breadcrumb_icon = QLabel(); breadcrumb_icon.setPixmap(icon('home', size=18).pixmap(18, 18)); breadcrumb.addWidget(breadcrumb_icon)
-        self.breadcrumb = label('Dashboard', size=11); breadcrumb.addWidget(self.breadcrumb); breadcrumb.addStretch()
+        self.breadcrumb = label('Conversas', size=11); breadcrumb.addWidget(self.breadcrumb); breadcrumb.addStretch()
         self.source_chip = label('PERFIL LOCAL', 'Pill'); breadcrumb.addWidget(self.source_chip)
         self.refresh_button = tool('refresh', 'Atualizar conversas · F5', self.refresh); breadcrumb.addWidget(self.refresh_button)
         body.addLayout(breadcrumb)
@@ -431,13 +469,13 @@ class VaultWindow(QMainWindow):
         status = QHBoxLayout(); self.activity = label('Preparando o catálogo…', 'Muted'); status.addWidget(self.activity, 1)
         self.activity_bar = QProgressBar(); self.activity_bar.setFixedWidth(120); self.activity_bar.setRange(0, 0); self.activity_bar.hide(); status.addWidget(self.activity_bar)
         body.addLayout(status)
-        self.navigate(0)
+        self.navigate(1)
 
     def make_dashboard(self):
         page = QWidget(); layout = QVBoxLayout(page); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(18)
         welcome = QFrame(); welcome.setObjectName('Welcome'); wl = QHBoxLayout(welcome); wl.setContentsMargins(24, 21, 26, 21)
-        texts = QVBoxLayout(); texts.setSpacing(8); texts.addWidget(label('Bem-vindo ao Codex Backup', 'WelcomeTitle'))
-        texts.addWidget(label('Faça backup e restaure suas conversas completas, com continuações e imagens.', 'Subtitle'))
+        texts = QVBoxLayout(); texts.setSpacing(8); texts.addWidget(label('Suas conversas', 'WelcomeTitle'))
+        texts.addWidget(label('Abra uma conversa para ler ou selecione as que quer incluir no backup.', 'Subtitle'))
         wl.addLayout(texts, 1); emblem = QLabel(); emblem.setPixmap(icon('vault', '#202020', 66).pixmap(66, 66)); wl.addWidget(emblem); layout.addWidget(welcome)
         stats = QHBoxLayout(); stats.setSpacing(13); self.stat_values = []
         for name, symbol in [('Conversas', 'chat'), ('Arquivos', 'layers'), ('Tamanho', 'database')]:
@@ -445,17 +483,8 @@ class VaultWindow(QMainWindow):
             image = QLabel(); image.setPixmap(icon(symbol, size=32).pixmap(32, 32)); row.addWidget(image)
             values = QVBoxLayout(); values.setSpacing(1); value = label('—', 'StatValue'); values.addWidget(value); values.addWidget(label(name, 'Muted')); row.addLayout(values, 1)
             self.stat_values.append(value); stats.addWidget(card, 1)
-        cloud = QFrame(); cloud.setObjectName('Card'); cloud_layout = QHBoxLayout(cloud); cloud_layout.setContentsMargins(15, 16, 15, 16)
-        cloud_icon = QLabel(); cloud_icon.setPixmap(icon('cloud', '#6d7770', 31).pixmap(31, 31)); cloud_layout.addWidget(cloud_icon)
-        cloud_text = QVBoxLayout(); cloud_text.addWidget(label('Nuvem', size=11, bold=True)); cloud_text.addWidget(label('Google Drive e GitHub', 'Muted')); cloud_layout.addLayout(cloud_text)
-        cloud_layout.addWidget(tool('arrow', 'Abrir Nuvem', lambda: self.navigate(3))); stats.addWidget(cloud, 1); layout.addLayout(stats)
-        toolbar = QHBoxLayout(); segment = QFrame(); segment.setObjectName('Segmented'); segments = QHBoxLayout(segment); segments.setContentsMargins(3, 3, 3, 3); segments.setSpacing(1)
-        self.tab_chats = button('Conversas', 'chat'); self.tab_chats.setObjectName('Segment'); self.tab_chats.setCheckable(True); self.tab_chats.setChecked(True)
-        self.tab_chats.clicked.connect(lambda: self.navigate(1)); segments.addWidget(self.tab_chats)
-        self.tab_chats.setIcon(icon('chat', '#ffffff', 19))
-        for text, symbol, target in [('Backups', 'layers', 2), ('Restauração', 'restore', 4)]:
-            tab = button(text, symbol, callback=lambda checked=False, i=target: self.navigate(i)); tab.setObjectName('Segment'); segments.addWidget(tab)
-        toolbar.addWidget(segment); toolbar.addStretch()
+        layout.addLayout(stats)
+        toolbar = QHBoxLayout()
         self.search = QLineEdit(); self.search.setPlaceholderText('Buscar conversa…'); self.search.addAction(icon('search', '#96968e', 17), QLineEdit.ActionPosition.LeadingPosition); self.search.setMinimumWidth(210)
         self.search.textChanged.connect(self.fill_chats); toolbar.addWidget(self.search)
         self.filter = QComboBox(); self.filter.addItems(['Todas', 'Ativas', 'Arquivadas']); self.filter.currentTextChanged.connect(self.fill_chats); toolbar.addWidget(self.filter)
@@ -477,10 +506,8 @@ class VaultWindow(QMainWindow):
         self.grid_scroll = QScrollArea(); self.grid_scroll.setWidgetResizable(True); self.grid_scroll.setFrameShape(QFrame.Shape.NoFrame); self.grid_scroll.setStyleSheet('QScrollArea{background:white;}')
         self.grid_content = QWidget(); self.grid_layout = QGridLayout(self.grid_content); self.grid_layout.setContentsMargins(0, 0, 0, 0); self.grid_layout.setSpacing(14); self.grid_scroll.setWidget(self.grid_content); self.chat_stack.addWidget(self.grid_scroll)
         footer = QHBoxLayout(); self.selection_label = label('Selecione conversas para criar um backup', size=10); footer.addWidget(self.selection_label, 1)
-        self.cloud_button = button('Nuvem', 'cloud', callback=lambda: self.navigate(3))
-        self.backup_button = button('Criar backup', 'layers', callback=self.backup_selected)
-        self.restore_button = button('Restaurar backup', 'restore', primary=True, callback=self.choose_restore)
-        footer.addWidget(self.cloud_button); footer.addWidget(self.backup_button); footer.addWidget(self.restore_button); layout.addLayout(footer)
+        self.backup_button = button('Criar backup', 'layers', primary=True, callback=self.backup_selected)
+        footer.addWidget(self.backup_button); layout.addLayout(footer)
         return page
 
     def page_layout(self, title, subtitle):
@@ -736,9 +763,9 @@ class VaultWindow(QMainWindow):
         table.verticalHeader().hide(); table.setShowGrid(False); table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
     def navigate(self, index):
-        for i, item in enumerate(self.nav): item.setChecked(i == index)
-        self.breadcrumb.setText(['Dashboard', 'Conversas', 'Backup', 'Nuvem', 'Restaurar', 'Histórico', 'Configurações'][index])
-        self.pages.setCurrentIndex([0, 0, 1, 2, 3, 4, 5][index])
+        for i, item in self.nav.items(): item.setChecked(i == index)
+        self.breadcrumb.setText(self.nav[index].text().strip())
+        self.pages.setCurrentIndex(index - 1)
         if index == 2: self.fill_backups()
         if index == 3: self.show_cloud_section(self.cloud_tabs.currentIndex())
         if index == 5: self.fill_history()
@@ -747,14 +774,14 @@ class VaultWindow(QMainWindow):
         if self.busy:
             return
         self.busy = True; self.activity.setText(description); self.activity_bar.show()
-        self.refresh_button.setEnabled(False); self.backup_button.setEnabled(False); self.cloud_button.setEnabled(False); self.apply_button.setEnabled(False)
+        self.refresh_button.setEnabled(False); self.backup_button.setEnabled(False)
         task = Task(function); self.tasks.append(task)
         def finish(result):
-            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.backup_button.setEnabled(True); self.cloud_button.setEnabled(True)
+            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.backup_button.setEnabled(True)
             self.tasks.remove(task); self.activity.setText('Tudo pronto')
             done(result)
         def fail(message):
-            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.backup_button.setEnabled(True); self.cloud_button.setEnabled(True)
+            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.backup_button.setEnabled(True)
             self.tasks.remove(task); self.activity.setText('Operação interrompida · confira o aviso')
             QMessageBox.warning(self, 'Codex Backup', message)
         task.signals.done.connect(finish); task.signals.error.connect(fail); task.signals.progress.connect(self.activity.setText); self.pool.start(task)
@@ -781,8 +808,11 @@ class VaultWindow(QMainWindow):
         self.visible_chats = self.filtered(); self.table.setRowCount(len(self.visible_chats))
         for row, chat in enumerate(self.visible_chats):
             self.table.setRowHeight(row, 65)
-            wrap = QWidget(); check_layout = QHBoxLayout(wrap); check_layout.setContentsMargins(14, 0, 0, 0)
-            check = QCheckBox(); check.setChecked(chat.id in self.selected); check.setAccessibleName('Selecionar ' + chat.title); check.stateChanged.connect(lambda state, c=chat: self.toggle_chat(c, state)); check_layout.addWidget(check); self.table.setCellWidget(row, 0, wrap)
+            wrap = QWidget(); check_layout = QHBoxLayout(wrap); check_layout.setContentsMargins(0, 0, 0, 0)
+            check = QCheckBox(); check.setFixedSize(24, 24); check.setChecked(chat.id in self.selected)
+            check.setAccessibleName('Selecionar ' + chat.title)
+            check.stateChanged.connect(lambda state, c=chat: self.toggle_chat(c, state))
+            check_layout.addWidget(check, 0, Qt.AlignmentFlag.AlignCenter); self.table.setCellWidget(row, 0, wrap)
             name = QWidget(); name_layout = QHBoxLayout(name); name_layout.setContentsMargins(9, 4, 10, 4); name_layout.setSpacing(12)
             emblem = QLabel(); emblem.setPixmap(icon('vault', '#353535', 23).pixmap(23, 23)); name_layout.addWidget(emblem)
             text_layout = QVBoxLayout(); text_layout.setSpacing(3); title = label(chat.title, size=10, bold=True); title.setToolTip(chat.title); title.setMaximumWidth(420); text_layout.addWidget(title)
@@ -796,7 +826,6 @@ class VaultWindow(QMainWindow):
             more = tool('more', 'Mais opções'); more.clicked.connect(lambda checked=False, c=chat, w=more: self.chat_menu(c, w)); actions_layout.addWidget(more); self.table.setCellWidget(row, 5, actions)
         if self.catalog:
             self.stat_values[0].setText(str(len(self.catalog.chats))); self.stat_values[1].setText(str(len({p for c in self.catalog.chats for p in c.files}))); self.stat_values[2].setText(human_size(sum(c.size for c in self.catalog.chats)))
-            self.tab_chats.setText('Conversas (%s)' % len(self.catalog.chats))
         self.fill_grid(); self.selection_changed()
 
     def fill_grid(self):
@@ -858,7 +887,12 @@ class VaultWindow(QMainWindow):
         if options.include.isChecked() and not project_folders:
             QMessageBox.information(self, 'Escolha uma pasta', 'Adicione as pastas que deseja incluir.'); return
         self.settings['project_folders'] = options.paths(); self.save_settings()
-        folder = self.backup_dir; folder.mkdir(parents=True, exist_ok=True)
+        folder = self.backup_dir
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            folder = documents_folder()
+            self.activity.setText('A pasta configurada está indisponível. Escolha outro local para salvar.')
         filename = 'Codex Backup — ' + datetime.now().strftime('%Y-%m-%d %H-%M-%S') + '.cvault'
         path, _ = QFileDialog.getSaveFileName(self, 'Salvar backup completo', str(folder / filename), 'Backup Codex Backup (*.cvault)')
         if not path: return
@@ -875,7 +909,14 @@ class VaultWindow(QMainWindow):
     def fill_backups(self):
         paths = set(self.backup_dir.glob('*.cvault')) if self.backup_dir.is_dir() else set()
         paths |= {Path(p) for p in self.settings.get('external_backups', []) if Path(p).is_file()}
-        self.backups = sorted(paths, key=lambda p: p.stat().st_mtime, reverse=True)
+        entries = {}
+        for path in paths:
+            try:
+                if path.is_file():
+                    entries[path] = path.stat()
+            except OSError:
+                continue
+        self.backups = sorted(entries, key=lambda path: entries[path].st_mtime, reverse=True)
         self.backup_table.setRowCount(len(self.backups))
         for row, path in enumerate(self.backups):
             self.backup_table.setRowHeight(row, 58)
@@ -883,12 +924,12 @@ class VaultWindow(QMainWindow):
                 with zipfile.ZipFile(path) as archive: metadata = json.loads(archive.read('manifest.json'))
                 count = len(metadata.get('chats', [])); created = metadata.get('created', '')
             except Exception: count = '—'; created = ''
-            for column, value in enumerate([path.name, date_text(created), str(count), human_size(path.stat().st_size)]): self.backup_table.setItem(row, column, QTableWidgetItem(value))
+            for column, value in enumerate([path.name, date_text(created), str(count), human_size(entries[path].st_size)]): self.backup_table.setItem(row, column, QTableWidgetItem(value))
             actions = QWidget(); layout = QHBoxLayout(actions); layout.setContentsMargins(3, 0, 3, 0)
             layout.addWidget(tool('eye', 'Ver conteúdo', lambda checked=False, p=path: self.load_backup(p, preview=True)))
             layout.addWidget(tool('shield', 'Verificar todos os arquivos', lambda checked=False, p=path: self.verify_backup(p)))
             layout.addWidget(tool('restore', 'Preparar restauração', lambda checked=False, p=path: self.load_backup(p))); self.backup_table.setCellWidget(row, 4, actions)
-        stored = sum(p.stat().st_size for p in self.backups)
+        stored = sum(entry.st_size for entry in entries.values())
         self.storage_label.setText('%s em %s backup%s' % (human_size(stored), len(self.backups), 's' if len(self.backups) != 1 else ''))
         storage = QStorageInfo(str(self.backup_dir if self.backup_dir.exists() else Path.home()))
         self.storage_progress.setRange(0, 100); self.storage_progress.setValue(int(100 * (storage.bytesTotal() - storage.bytesAvailable()) / max(1, storage.bytesTotal())))
@@ -945,24 +986,35 @@ class VaultWindow(QMainWindow):
         def loaded(result):
             catalog, manifest = result
             dialog = QDialog(self); dialog.setWindowTitle('Conversas deste backup'); dialog.resize(640, 370); layout = QVBoxLayout(dialog); layout.addWidget(label('Escolha uma conversa para conferir', size=16, bold=True))
+            scroll = QScrollArea(); scroll.setWidgetResizable(True)
+            listing = QWidget(); entries = QVBoxLayout(listing); scroll.setWidget(listing); layout.addWidget(scroll, 1)
             for chat in catalog.chats:
-                layout.addWidget(button(chat.title + ' · %s mensagens' % chat.messages, 'chat', callback=lambda checked=False, c=chat: Preview(catalog, c, dialog).exec()))
-            layout.addStretch(); layout.addWidget(button('Fechar', callback=dialog.accept)); dialog.exec()
+                control = button(chat.title + ' · %s mensagens' % chat.messages, 'chat', callback=lambda checked=False, c=chat: Preview(catalog, c, dialog).exec())
+                control.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+                control.setToolTip(chat.title); entries.addWidget(control)
+            entries.addStretch(); layout.addWidget(button('Fechar', callback=dialog.accept)); dialog.exec()
         self.work(lambda progress: self.engine.extract_preview(self.current_backup, progress), loaded, 'Preparando a prévia com imagens…')
 
     def prepare_restore(self):
+        if self.busy:
+            return
         if not self.current_backup:
             self.choose_restore(); return
+        backup, target = self.current_backup, self.restore_target.text()
+        project_target = self.projects_target.text()
+        self.apply_button.setEnabled(False)
         def prepared(plan):
+            if (backup, target, project_target) != (self.current_backup, self.restore_target.text(), self.projects_target.text()):
+                return
             ids = {chat['id'] for chat in plan['incoming']}
             for row, chat in enumerate(plan['manifest']['chats']):
                 self.restore_table.setItem(row, 2, QTableWidgetItem('Nova · será restaurada' if chat['id'] in ids else 'Já existe · será mantida'))
             self.restore_summary.setText('%s conversas novas e %s já existentes. Formato dos índices e das continuações compatível.' % (len(plan['incoming']), len(plan['skipped'])))
             self.apply_button.setEnabled(bool(plan['incoming'] or plan['manifest'].get('projects')))
-        self.work(lambda progress: self.engine.restore_plan(self.current_backup, self.restore_target.text(), progress), prepared, 'Conferindo o destino e as continuações…')
+        self.work(lambda progress: self.engine.restore_plan(backup, target, progress), prepared, 'Conferindo o destino e as continuações…')
 
     def apply_restore(self):
-        if self.busy or not self.current_backup or not self.restore_manifest:
+        if self.busy or not self.current_backup or not self.restore_manifest or not self.apply_button.isEnabled():
             return
         backup = self.current_backup
         target = self.restore_target.text()
@@ -976,6 +1028,7 @@ class VaultWindow(QMainWindow):
             description + 'O Codex Backup guardará uma cópia dos bancos antes de adicionar as conversas. Feche o Codex antes de continuar.',
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
         if response != QMessageBox.StandardButton.Yes: return
+        self.apply_button.setEnabled(False)
         def restored(result):
             self.add_history('Restauração', '%s conversas adicionadas' % result['restored'], 'Conferir no Codex')
             message = result['message']
@@ -1105,7 +1158,12 @@ class VaultWindow(QMainWindow):
         if path: self.backup_dir = Path(path); self.backup_edit.setText(path); self.save_settings(); self.fill_backups()
 
     def open_backup_folder(self):
-        self.backup_dir.mkdir(parents=True, exist_ok=True); QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.backup_dir)))
+        try:
+            self.backup_dir.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            QMessageBox.warning(self, 'Pasta indisponível', 'Reconecte o dispositivo ou escolha outra pasta de backups em Configurações.')
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.backup_dir)))
 
     def fill_history(self):
         if not hasattr(self, 'history_table'): return
