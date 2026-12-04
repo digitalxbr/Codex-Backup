@@ -24,11 +24,10 @@ from PySide6.QtWidgets import (
 )
 
 from vault_core import Catalog, VaultEngine, VaultError, app_data, default_home, human_size, normalized_path, now, APP_VERSION
-from vault_web import CloudView, browser_input_url, browser_profile, save_web_download
+from vault_web import CloudView, browser_profile, save_web_download
 
 
 CLOUD_TABS = (
-    ('Página inicial', 'home', None),
     ('Google Drive', 'folder', 'https://drive.google.com/drive/my-drive'),
     ('GitHub', 'layers', 'https://github.com/'),
     ('pCloud', 'cloud-upload', 'https://my.pcloud.com/'),
@@ -191,14 +190,6 @@ QFrame#CloudToolbar {background:white;border-bottom:1px solid #dfe8e4;}
 QLineEdit#CloudLocation {background:#f0f5f3;color:#29473e;border:1px solid #dce8e2;border-radius:15px;padding:7px 12px;}
 QLineEdit#CloudLocation:focus {background:#ffffff;border-color:#438674;}
 QLabel#CloudQuiet {color:#546b63;font-size:12px;}
-QFrame#CloudStart {background:qradialgradient(cx:0.5,cy:0.34,radius:0.75,stop:0 #e3f1e9,stop:0.75 #f7faf8,stop:1 #f9fbfa);}
-QLabel#CloudStartIcon {background:#d8ebe1;border:1px solid #cce3d8;border-radius:18px;}
-QLabel#CloudStartTitle {color:#153830;font-size:36px;font-weight:700;}
-QLineEdit#CloudSearch {background:#ffffff;color:#183a31;border:1px solid #bdcfc6;border-radius:12px;padding:12px;font-size:15px;}
-QLineEdit#CloudSearch:focus {border-color:#438674;}
-QPushButton#CloudSearchSubmit {background:#216451;color:#ffffff;border-color:#216451;min-height:23px;}
-QPushButton#CloudSearchSubmit:hover {background:#194e40;border-color:#194e40;}
-QPushButton#CloudSearchSubmit:focus {border:2px solid #102f27;}
 '''
 
 
@@ -539,26 +530,18 @@ class VaultWindow(QMainWindow):
         toolbar.setObjectName('CloudToolbar')
         toolbar_row = QHBoxLayout(toolbar)
         toolbar_row.setContentsMargins(13, 8, 13, 8)
-        self.cloud_back = tool('left', 'Voltar', self.go_back_in_cloud)
+        self.cloud_back = tool('left', 'Voltar', lambda: self.current_cloud_view().back())
         self.cloud_back.setAccessibleName('Voltar')
         toolbar_row.addWidget(self.cloud_back)
-        self.cloud_forward = tool('arrow', 'Avançar', self.go_forward_in_cloud)
+        self.cloud_forward = tool('arrow', 'Avançar', lambda: self.current_cloud_view().forward())
         self.cloud_reload = tool('refresh', 'Atualizar página', lambda: self.current_cloud_view().reload())
         toolbar_row.addWidget(self.cloud_forward)
         toolbar_row.addWidget(self.cloud_reload)
-        home = tool('home', 'Página inicial', self.show_cloud_start)
-        home.setAccessibleName('Página inicial')
-        toolbar_row.addWidget(home)
         self.cloud_location = QLineEdit()
         self.cloud_location.setObjectName('CloudLocation')
-        self.cloud_location.setAccessibleName('Barra de endereço e pesquisa')
-        self.cloud_location.setPlaceholderText('Pesquisar na web ou digitar um endereço')
-        self.cloud_location.addAction(icon('search', '#526d63', 16), QLineEdit.ActionPosition.LeadingPosition)
-        self.cloud_location.returnPressed.connect(lambda: self.submit_cloud_input(self.cloud_location))
+        self.cloud_location.setAccessibleName('Endereço da página')
+        self.cloud_location.setReadOnly(True)
         toolbar_row.addWidget(self.cloud_location, 1)
-        address_shortcut = QShortcut(QKeySequence('Ctrl+L'), browser)
-        address_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-        address_shortcut.activated.connect(self.focus_cloud_location)
         self.cloud_external = tool('export', 'Abrir serviço no navegador padrão', self.open_cloud_externally)
         self.cloud_external.setAccessibleName('Abrir serviço no navegador padrão')
         toolbar_row.addWidget(self.cloud_external)
@@ -571,11 +554,7 @@ class VaultWindow(QMainWindow):
         layout.addWidget(self.cloud_web_note)
         self.cloud_sections = QStackedWidget()
         self.cloud_profile = None
-        self.cloud_search_pages = QStackedWidget()
-        self.cloud_start = self.make_cloud_start()
-        self.cloud_search_pages.addWidget(self.cloud_start)
-        self.cloud_sections.addWidget(self.cloud_search_pages)
-        for _ in CLOUD_TABS[1:]:
+        for _ in CLOUD_TABS:
             placeholder = QWidget()
             web_layout = QVBoxLayout(placeholder)
             web_layout.setContentsMargins(0, 0, 0, 0)
@@ -586,104 +565,13 @@ class VaultWindow(QMainWindow):
 
     def show_cloud_section(self, index):
         self.cloud_sections.setCurrentIndex(index)
-        self.cloud_location.setReadOnly(index != 0)
-        if index > 0:
-            page = self.cloud_sections.currentWidget()
-            if page.layout().count() == 0:
-                view = self.make_cloud_view(page)
-                view.service_url = QUrl(CLOUD_TABS[index][2])
-                page.layout().addWidget(view)
-                view.load(view.service_url)
-        self.update_cloud_address(force=True)
-
-    def make_cloud_start(self):
-        page = QFrame()
-        page.setObjectName('CloudStart')
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(28, 28, 28, 28)
-        layout.setSpacing(15)
-        layout.addStretch(2)
-
-        mark = QLabel()
-        mark.setObjectName('CloudStartIcon')
-        mark.setFixedSize(58, 58)
-        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        mark.setPixmap(icon('search', '#216451', 29).pixmap(29, 29))
-        layout.addWidget(mark, 0, Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(label('Pesquisar na web', 'CloudStartTitle'), 0, Qt.AlignmentFlag.AlignHCenter)
-
-        form = QWidget()
-        form.setMaximumWidth(650)
-        row = QHBoxLayout(form)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(8)
-        self.cloud_search = QLineEdit()
-        self.cloud_search.setObjectName('CloudSearch')
-        self.cloud_search.setAccessibleName('Pesquisar na web ou digitar um endereço')
-        self.cloud_search.setPlaceholderText('Pesquise no Google ou digite um endereço')
-        self.cloud_search.setClearButtonEnabled(True)
-        self.cloud_search.returnPressed.connect(lambda: self.submit_cloud_input(self.cloud_search))
-        row.addWidget(self.cloud_search, 1)
-        search = button('Pesquisar', primary=True, callback=lambda: self.submit_cloud_input(self.cloud_search))
-        search.setObjectName('CloudSearchSubmit')
-        row.addWidget(search)
-        center = QHBoxLayout()
-        center.addStretch(1)
-        center.addWidget(form, 12)
-        center.addStretch(1)
-        layout.addLayout(center)
-        layout.addStretch(3)
-        return page
-
-    def focus_cloud_location(self):
-        self.cloud_tabs.setCurrentIndex(0)
-        self.cloud_location.setFocus()
-        self.cloud_location.selectAll()
-
-    def show_cloud_start(self):
-        self.cloud_search_pages.setCurrentWidget(self.cloud_start)
-        self.cloud_tabs.setCurrentIndex(0)
-        self.cloud_search.setFocus()
-        self.update_cloud_address(force=True)
-
-    def submit_cloud_input(self, field):
-        if self.cloud_tabs.currentIndex() != 0:
-            return
-        try:
-            url = browser_input_url(field.text())
-        except ValueError as error:
-            self.cloud_web_note.setText(str(error))
-            self.cloud_web_note.show()
-            return
-        if url.isEmpty():
-            return
-
-        view = self.current_cloud_view()
-        if view is None:
-            view = self.cloud_search_pages.findChild(CloudView)
-            if view is None:
-                view = self.make_cloud_view(self.cloud_search_pages)
-                self.cloud_search_pages.addWidget(view)
-            self.cloud_search_pages.setCurrentWidget(view)
-        view.service_url = url
-        view.load(url)
-        view.setFocus()
-        self.update_cloud_address(force=True)
-
-    def go_back_in_cloud(self):
-        view = self.current_cloud_view()
-        if view and view.history().canGoBack():
-            view.back()
-        elif view and self.cloud_tabs.currentIndex() == 0:
-            self.show_cloud_start()
-
-    def go_forward_in_cloud(self):
-        view = self.current_cloud_view()
-        if view and view.history().canGoForward():
-            view.forward()
-        elif self.cloud_tabs.currentIndex() == 0 and self.cloud_search_pages.count() > 1:
-            self.cloud_search_pages.setCurrentIndex(1)
-            self.update_cloud_address(force=True)
+        page = self.cloud_sections.currentWidget()
+        if page.layout().count() == 0:
+            view = self.make_cloud_view(page)
+            view.service_url = QUrl(CLOUD_TABS[index][2])
+            page.layout().addWidget(view)
+            view.load(view.service_url)
+        self.update_cloud_address()
 
     def make_cloud_view(self, parent):
         if self.cloud_profile is None:
@@ -698,21 +586,17 @@ class VaultWindow(QMainWindow):
         return view
 
     def current_cloud_view(self):
-        current = self.cloud_sections.currentWidget()
-        if current is self.cloud_search_pages:
-            current = self.cloud_search_pages.currentWidget()
-        return current if isinstance(current, CloudView) else current.findChild(CloudView)
+        return self.cloud_sections.currentWidget().findChild(CloudView)
 
     def cloud_load_result(self, view, ok):
         view.load_failed = not ok
         if view is self.current_cloud_view():
             self.update_cloud_address()
 
-    def update_cloud_address(self, force=False):
+    def update_cloud_address(self):
         view = self.current_cloud_view()
-        search_tab = self.cloud_tabs.currentIndex() == 0
-        self.cloud_back.setEnabled(bool(view and (search_tab or view.history().canGoBack())))
-        self.cloud_forward.setEnabled(view.history().canGoForward() if view else search_tab and self.cloud_search_pages.count() > 1)
+        self.cloud_back.setEnabled(bool(view and view.history().canGoBack()))
+        self.cloud_forward.setEnabled(bool(view and view.history().canGoForward()))
         self.cloud_reload.setEnabled(view is not None)
         self.cloud_external.setEnabled(view is not None)
         address = ''
@@ -724,8 +608,9 @@ class VaultWindow(QMainWindow):
                 message = 'Se o Google bloquear o login nesta aba, use o botão para abrir o serviço no navegador padrão.'
             elif view.load_failed:
                 message = 'A página não carregou. Atualize a aba para tentar de novo.'
-        if force or not search_tab or not self.cloud_location.hasFocus():
+        if self.cloud_location.text() != address:
             self.cloud_location.setText(address)
+            self.cloud_location.setCursorPosition(0)
         self.cloud_web_note.setText(message)
         self.cloud_web_note.setVisible(bool(message))
 
