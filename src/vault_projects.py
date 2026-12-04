@@ -122,8 +122,11 @@ def validate_projects(manifest):
 
 
 def project_plan(engine, backup, destination, progress=None):
+    return inspect_project_destination(engine.verify_backup(backup, progress), destination)
+
+
+def inspect_project_destination(manifest, destination, *, protected_profile=None):
     from vault_core import sha
-    manifest = engine.verify_backup(backup, progress)
     if not manifest.get('projects'):
         fail('Este backup contém apenas conversas e imagens. Crie um novo incluindo as pastas dos projetos.')
     base = Path(destination).absolute()
@@ -135,8 +138,11 @@ def project_plan(engine, backup, destination, progress=None):
     entries = {entry['path']: entry for entry in manifest['files']}
     for project in manifest['projects']:
         root = base / project['name']
-        if not root.resolve().is_relative_to(base):
+        resolved = root.resolve()
+        if not resolved.is_relative_to(base):
             fail('Uma pasta tentaria sair do destino.')
+        if protected_profile is not None and (resolved.is_relative_to(protected_profile) or protected_profile.is_relative_to(resolved)):
+            fail('Escolha uma pasta de projetos separada do perfil .codex.')
         mapping[project['source']] = str(root)
         project_dirs = [root] + [root / safe_relative(d) for d in project['directories']]
         for path in project_dirs:
@@ -162,6 +168,7 @@ def project_plan(engine, backup, destination, progress=None):
                           'files': len(project['files']), 'new': new_count, 'identical': same_count})
     return {'manifest': manifest, 'destination': base, 'files': files,
             'directories': sorted(directories, key=lambda p: (len(p.parts), str(p))),
+            'has_changes': bool(files or any(not directory.is_dir() for directory in directories)),
             'conflicts': conflicts, 'identical': identical, 'mapping': mapping, 'projects': summaries,
             'bytes': sum(item['bytes'] for item in files)}
 

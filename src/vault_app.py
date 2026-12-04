@@ -169,6 +169,7 @@ QPushButton#ConversationTitle:hover {text-decoration:underline;}
 QPushButton#ConversationTitle:focus {border-color:#878787;}
 QTableWidget[workspaceTable="true"] {border:0;border-top:1px solid #e7ebe8;border-radius:0;}
 QTableWidget[workspaceTable="true"] QHeaderView::section {background:#f7f9f7;border-bottom:1px solid #e7ebe8;color:#59635d;font-weight:600;}
+QTableWidget#RestoreTable QHeaderView::section {padding:8px 10px;}
 QFrame#ConversationViews {background:#f4f6f4;border:1px solid #e2e8e3;border-radius:9px;}
 QFrame#ConversationViews QToolButton:checked {background:#244436;}
 QToolButton#ConversationActions:focus {border:1px solid #829287;}
@@ -495,13 +496,16 @@ class VaultWindow(ChromeWindow):
             self.settings = json.loads(self.settings_file.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             self.settings = {}
+        if not isinstance(self.settings, dict):
+            self.settings = {}
         self.source = Path(source or self.settings.get('source') or default_home())
         self.backup_dir = Path(self.settings.get('backup_dir') or documents_folder() / 'Codex Backup')
         self.engine = VaultEngine(); self.catalog = None; self.selected = set(); self.visible_chats = []
+        self.catalog_error = ''
         self.pool = QThreadPool(); self.pool.setMaxThreadCount(2); self.tasks = []; self.busy = False
         self.history_entries = self.settings.get('history', [])
         self.backups = []; self.current_backup = None; self.restore_manifest = None
-        self.project_locations = {}; self.project_plan = None
+        self.project_plan = None
         self.cloud_expanded = False
         self.sidebar_collapsed = False
         self.cloud_sidebar_collapsed = True
@@ -840,6 +844,7 @@ class VaultWindow(ChromeWindow):
         self.cloud_status.hide(); layout.addWidget(self.cloud_status)
         self.cloud_sections = QStackedWidget()
         self.cloud_profile = None
+        self.cloud_start_error = ''
         for _ in CLOUD_TABS:
             placeholder = QWidget()
             web_layout = QVBoxLayout(placeholder)
@@ -876,10 +881,15 @@ class VaultWindow(ChromeWindow):
     def show_cloud_section(self, index):
         self.cloud_sections.setCurrentIndex(index)
         page = self.cloud_sections.currentWidget()
+        self.cloud_start_error = ''
         if page.layout().count() == 0:
-            view = self.make_cloud_view(page, QUrl(CLOUD_TABS[index][2]))
-            page.layout().addWidget(view)
-            view.load(view.service_url)
+            try:
+                view = self.make_cloud_view(page, QUrl(CLOUD_TABS[index][2]))
+            except OSError:
+                self.cloud_start_error = 'Não foi possível abrir o perfil local do navegador. Tente novamente ou abra o serviço no navegador padrão.'
+            else:
+                page.layout().addWidget(view)
+                view.load(view.service_url)
         self.update_cloud_address()
 
     def make_cloud_view(self, parent, service_url):
@@ -896,7 +906,9 @@ class VaultWindow(ChromeWindow):
 
     def reload_or_stop_cloud(self):
         view = self.current_cloud_view()
-        if view is not None:
+        if view is None:
+            self.show_cloud_section(self.cloud_tabs.currentIndex())
+        else:
             if view.state in ('loading', 'slow'):
                 view.stop_loading()
             else:
@@ -913,10 +925,10 @@ class VaultWindow(ChromeWindow):
         self.cloud_back.setEnabled(bool(view and view.history().canGoBack()))
         self.cloud_forward.setEnabled(bool(view and view.history().canGoForward()))
         self.cloud_reload.setEnabled(view is not None)
-        self.cloud_external.setEnabled(view is not None)
+        self.cloud_external.setEnabled(view is not None or bool(self.cloud_start_error))
         self.cloud_zoom.setEnabled(view is not None)
         loading = bool(view and view.state in ('loading', 'slow'))
-        recoverable = bool(view and view.state in ('failed', 'crashed', 'stopped'))
+        recoverable = bool(self.cloud_start_error or (view and view.state in ('failed', 'crashed', 'stopped')))
         reload_label = 'Parar carregamento' if loading else 'Recarregar página'
         if self.cloud_reload.toolTip() != reload_label:
             self.cloud_reload.setToolTip(reload_label); self.cloud_reload.setAccessibleName(reload_label)
@@ -924,7 +936,7 @@ class VaultWindow(ChromeWindow):
         self.cloud_progress.setValue(min(view.progress, 98) if loading else 0)
         self.cloud_retry.setVisible(recoverable)
         address = ''
-        message = ''
+        message = self.cloud_start_error
         if view:
             url = view.display_url
             address = url.toDisplayString(
@@ -950,7 +962,8 @@ class VaultWindow(ChromeWindow):
 
     def open_cloud_externally(self):
         view = self.current_cloud_view()
-        if view and not QDesktopServices.openUrl(view.service_url):
+        url = view.service_url if view else QUrl(CLOUD_TABS[self.cloud_tabs.currentIndex()][2])
+        if not QDesktopServices.openUrl(url):
             self.cloud_web_note.setText('O Windows não conseguiu abrir o navegador padrão.')
             self.cloud_status.show()
 
@@ -960,12 +973,13 @@ class VaultWindow(ChromeWindow):
             opener.load(url)
 
     def make_restore(self):
-        choose_backup = button('Escolher backup', primary=True, callback=self.choose_restore)
-        page, layout = self.page_layout('Restaurar', 'Confira as conversas e o destino antes de iniciar a restauração.', choose_backup)
+        self.choose_restore_button = button('Escolher backup', primary=True, callback=self.choose_restore)
+        page, layout = self.page_layout('Restaurar', 'Confira as conversas e o destino antes de iniciar a restauração.', self.choose_restore_button)
+        layout.setSpacing(14)
         source_card = QFrame()
         source_card.setObjectName('Card')
         source_row = QHBoxLayout(source_card)
-        source_row.setContentsMargins(18, 16, 18, 16)
+        source_row.setContentsMargins(16, 12, 16, 12)
         source_row.setSpacing(14)
         source_text = QVBoxLayout()
         source_text.setSpacing(5)
@@ -981,12 +995,12 @@ class VaultWindow(ChromeWindow):
         self.restore_details = QWidget()
         details = QVBoxLayout(self.restore_details)
         details.setContentsMargins(0, 0, 0, 0)
-        details.setSpacing(14)
+        details.setSpacing(10)
         destinations = QFrame()
         destinations.setObjectName('Card')
         destination_box = QVBoxLayout(destinations)
-        destination_box.setContentsMargins(18, 14, 18, 14)
-        destination_box.setSpacing(10)
+        destination_box.setContentsMargins(16, 12, 16, 12)
+        destination_box.setSpacing(8)
         destination_box.addWidget(label('Pastas de destino', 'SectionHeading'))
         for title, attr, initial, choose in (
             ('Conversas', 'restore_target', default_home(), self.choose_target),
@@ -1014,6 +1028,7 @@ class VaultWindow(ChromeWindow):
         details.addWidget(destinations)
 
         self.restore_table = QTableWidget(0, 3)
+        self.restore_table.setObjectName('RestoreTable')
         self.restore_table.setHorizontalHeaderLabels(['Conversa', 'Mensagens', 'Situação'])
         self.style_table(self.restore_table)
         self.restore_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -1042,7 +1057,7 @@ class VaultWindow(ChromeWindow):
         actions.addWidget(self.apply_button)
         details.addLayout(actions)
         details.addWidget(label('Feche o Codex antes de restaurar.', 'Muted'))
-        self.restore_target.textChanged.connect(lambda _: self.apply_button.setEnabled(False))
+        self.restore_target.textChanged.connect(self.invalidate_restore_plan)
         self.projects_target.textChanged.connect(self.invalidate_projects)
         layout.addWidget(self.restore_details, 1)
         self.restore_empty_space = QWidget()
@@ -1073,6 +1088,7 @@ class VaultWindow(ChromeWindow):
             caption = label(title); caption.setBuddy(editor); form.addWidget(caption)
             row = QHBoxLayout(); row.addWidget(editor, 1)
             change = button('Alterar pasta', callback=action); change.setAccessibleName('Alterar ' + title.lower())
+            setattr(self, field + '_button', change)
             row.addWidget(change); form.addLayout(row)
         layout.addWidget(card)
         about = QFrame(); about.setObjectName('Card'); row = QHBoxLayout(about); row.setContentsMargins(22, 18, 22, 18)
@@ -1156,35 +1172,68 @@ class VaultWindow(ChromeWindow):
     def update_activity_footer(self):
         self.activity_footer.setVisible(self.busy or self.pages.currentWidget() is not self.cloud_page)
 
-    def work(self, function, done, description):
+    def work(self, function, done, description, *, failed=None):
         if self.busy:
             return
         self.busy = True; self.activity.setText(description); self.activity_bar.show()
         self.update_activity_footer()
-        self.refresh_button.setEnabled(False); self.backup_button.setEnabled(False)
+        self.update_operation_controls()
         task = Task(function); self.tasks.append(task)
-        def finish(result):
-            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.selection_changed()
+        def settled():
+            self.busy = False; self.activity_bar.hide(); self.update_operation_controls()
             self.update_activity_footer()
-            self.tasks.remove(task); self.activity.setText('Tudo pronto')
+            self.tasks.remove(task)
+        def finish(result):
+            settled()
+            self.activity.clear()
             done(result)
         def fail(message):
-            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.selection_changed()
-            self.update_activity_footer()
-            self.tasks.remove(task); self.activity.setText('Operação interrompida · confira o aviso')
-            QMessageBox.warning(self, 'Codex Backup', message)
+            settled()
+            self.activity.setText('Operação interrompida · confira o aviso')
+            if failed is not None:
+                failed(message)
+            else:
+                QMessageBox.warning(self, 'Codex Backup', message)
         task.signals.done.connect(finish); task.signals.error.connect(fail); task.signals.progress.connect(self.activity.setText); self.pool.start(task)
 
+    def update_operation_controls(self):
+        for control in (self.refresh_button, self.source_edit_button, self.backup_edit_button,
+                        self.choose_restore_button, self.restore_details):
+            control.setEnabled(not self.busy)
+        self.selection_changed()
+
     def refresh(self):
-        source = self.source
+        self.read_catalog(self.source)
+
+    def read_catalog(self, source):
+        if self.busy:
+            return
+        changing = self.source != source
+        self.update_conversation_view()
         def load(progress):
             if not source.is_dir(): raise VaultError('Não encontrei essa pasta do Codex. Escolha a pasta correta em Configurações.')
             catalog = Catalog(source); catalog.scan(progress); return catalog
         def loaded(catalog):
-            self.catalog = catalog; self.selected &= {c.id for c in catalog.chats}; self.fill_chats(); self.fill_backups()
-            self.source_chip.setText('Perfil local · ' + self.source.parent.name)
-            self.activity.clear()
-        self.work(load, loaded, 'Lendo conversas e continuações…')
+            self.catalog_error = ''
+            if changing:
+                self.source = source
+                self.source_edit.setText(str(source))
+                self.selected.clear()
+                self.save_settings()
+            self.catalog = catalog
+            self.selected &= {chat.id for chat in catalog.chats}
+            self.fill_chats(); self.fill_backups()
+            self.source_chip.setText('Perfil local · ' + source.parent.name)
+        def unavailable(message):
+            if changing:
+                QMessageBox.warning(self, 'Pasta de dados indisponível', message)
+                return
+            self.catalog = None
+            self.selected.clear()
+            self.catalog_error = message
+            self.source_chip.setText('Perfil local indisponível')
+            self.fill_chats()
+        self.work(load, loaded, 'Lendo conversas e continuações…', failed=unavailable)
 
     def filtered(self):
         if not self.catalog: return []
@@ -1253,6 +1302,11 @@ class VaultWindow(ChromeWindow):
         self.list_toggle.setIcon(icon('list', '#ffffff' if not grid else '#333333', 19)); self.grid_toggle.setIcon(icon('grid', '#ffffff' if grid else '#333333', 19))
 
     def update_conversation_view(self):
+        if self.catalog_error:
+            self.empty_conversations_title.setText('Não foi possível ler as conversas')
+            self.empty_conversations_action.setText('Abrir configurações')
+            self.chat_stack.setCurrentIndex(2)
+            return
         if self.catalog is None or self.visible_chats:
             self.chat_stack.setCurrentIndex(int(self.conversation_grid))
             return
@@ -1303,6 +1357,8 @@ class VaultWindow(ChromeWindow):
                 summary = f'{len(self.visible_chats)} de {conversations}'
             else:
                 summary = f'{conversations} · {human_size(sum(c.size for c in self.catalog.chats))}' if count else 'Conversas locais do Codex'
+        elif self.catalog_error:
+            summary = self.catalog_error
         else:
             summary = 'Carregando conversas…'
         self.conversation_summary.setText(summary)
@@ -1408,19 +1464,34 @@ class VaultWindow(ChromeWindow):
         self.work(lambda progress: self.engine.verify_backup(path, progress), done, 'Conferindo integridade…')
 
     def open_backup_file(self):
+        if self.busy:
+            return
         path, _ = QFileDialog.getOpenFileName(self, 'Abrir backup', str(self.backup_dir), 'Backup Codex Backup (*.cvault)')
         if path:
-            self.settings.setdefault('external_backups', []).append(path); self.save_settings(); self.fill_backups(); self.load_backup(Path(path), preview=True)
+            self.show_backup_contents(Path(path), remember=True)
 
     def choose_restore(self):
-        self.navigate(4)
+        if self.busy:
+            return
         path, _ = QFileDialog.getOpenFileName(self, 'Escolher backup para restaurar', str(self.backup_dir), 'Backup Codex Backup (*.cvault)')
         if path: self.load_backup(Path(path))
 
     def load_backup(self, path, preview=False):
+        if self.busy:
+            return
+        if preview:
+            self.show_backup_contents(path)
+            return
+        self.navigate(4)
+        self.current_backup = None
+        self.restore_manifest = None
+        self.restore_details.hide()
+        self.restore_empty_space.show()
+        self.restore_filename.setText(path.name)
+        self.restore_summary.setText('Conferindo o backup…')
+        self.invalidate_projects()
         def loaded(manifest):
             self.current_backup = path; self.restore_manifest = manifest; self.restore_filename.setText(path.name)
-            self.project_locations = {}; self.project_plan = None; self.projects_apply.setEnabled(False)
             projects = manifest.get('projects', [])
             self.restore_empty_space.hide()
             self.restore_details.show()
@@ -1433,27 +1504,35 @@ class VaultWindow(ChromeWindow):
             self.cwd_button.setEnabled(bool(projects))
             self.cwd_button.setVisible(bool(projects))
             self.links_button.setEnabled(bool(manifest['chats']))
-            self.projects_summary.setText('Pastas incluídas: ' + ', '.join(project['name'] for project in projects) if projects else '')
             self.restore_table.setRowCount(len(manifest['chats']))
             for row, chat in enumerate(manifest['chats']):
                 self.restore_table.setRowHeight(row, 44)
                 for column, value in enumerate([chat['title'], str(chat['messages']), 'A conferir']): self.restore_table.setItem(row, column, QTableWidgetItem(value))
-            conversations, files = len(manifest['chats']), len(manifest['files'])
-            conversation_text = '1 conversa' if conversations == 1 else f'{conversations} conversas'
-            file_text = '1 arquivo verificado' if files == 1 else f'{files} arquivos verificados'
-            self.restore_summary.setText(f'{conversation_text} · {file_text}')
-            self.apply_button.setEnabled(False)
-            if preview: self.preview_backup()
-            else: self.navigate(4)
+            self.invalidate_projects()
             if getattr(self, 'auto_workspace_repair', False):
                 self.auto_workspace_repair = False; QTimer.singleShot(200, self.prepare_workspace_repair)
-        self.work(lambda progress: self.engine.verify_backup(path, progress), loaded, 'Abrindo e conferindo o backup…')
+        def unreadable(message):
+            self.auto_workspace_repair = False
+            self.restore_summary.setText(f'Não foi possível abrir o backup. {message}')
+        self.work(lambda progress: self.engine.verify_backup(path, progress), loaded, 'Abrindo e conferindo o backup…', failed=unreadable)
 
     def preview_backup(self):
-        if not self.current_backup:
-            self.choose_restore(); return
+        if self.current_backup:
+            self.show_backup_contents(self.current_backup)
+
+    def show_backup_contents(self, path, *, remember=False):
+        origin = self.pages.currentWidget()
         def loaded(result):
             catalog, manifest = result
+            if remember:
+                known = self.settings.setdefault('external_backups', [])
+                if all(normalized_path(path) != normalized_path(entry) for entry in known):
+                    known.append(str(path))
+                    self.save_settings()
+                self.fill_backups()
+            if self.pages.currentWidget() is not origin:
+                self.activity.setText('Prévia do backup pronta. Abra o arquivo na lista de backups.')
+                return
             dialog = QDialog(self); dialog.setWindowTitle('Conversas deste backup'); dialog.resize(640, 370); layout = QVBoxLayout(dialog); layout.addWidget(label('Escolha uma conversa para conferir', size=16, bold=True))
             scroll = QScrollArea(); scroll.setWidgetResizable(True)
             listing = QWidget(); entries = QVBoxLayout(listing); scroll.setWidget(listing); layout.addWidget(scroll, 1)
@@ -1462,7 +1541,20 @@ class VaultWindow(ChromeWindow):
                 control.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
                 control.setToolTip(chat.title); entries.addWidget(control)
             entries.addStretch(); layout.addWidget(button('Fechar', callback=dialog.accept)); dialog.exec()
-        self.work(lambda progress: self.engine.extract_preview(self.current_backup, progress), loaded, 'Preparando a prévia com imagens…')
+        self.work(lambda progress: self.engine.extract_preview(path, progress), loaded, 'Preparando a prévia com imagens…')
+
+    def invalidate_restore_plan(self):
+        self.apply_button.setEnabled(False)
+        self.restore_summary.setToolTip('')
+        if self.restore_manifest is None:
+            return
+        conversations = len(self.restore_manifest['chats'])
+        files = len(self.restore_manifest['files'])
+        conversation_text = '1 conversa' if conversations == 1 else f'{conversations} conversas'
+        file_text = '1 arquivo verificado' if files == 1 else f'{files} arquivos verificados'
+        self.restore_summary.setText(f'{conversation_text} · {file_text}. Confira o destino para continuar.')
+        for row in range(self.restore_table.rowCount()):
+            self.restore_table.item(row, 2).setText('A conferir')
 
     def prepare_restore(self):
         if self.busy:
@@ -1471,16 +1563,47 @@ class VaultWindow(ChromeWindow):
             self.choose_restore(); return
         backup, target = self.current_backup, self.restore_target.text()
         project_target = self.projects_target.text()
-        self.apply_button.setEnabled(False)
-        def prepared(plan):
+        self.invalidate_restore_plan()
+        if not target.strip() or (self.restore_manifest.get('projects') and not project_target.strip()):
+            self.restore_summary.setText('Informe as pastas de destino antes de continuar.')
+            return
+        def plan_restore(progress):
+            from vault_projects import inspect_project_destination
+            plan = self.engine.restore_plan(backup, target, progress)
+            projects = None
+            if plan['manifest'].get('projects'):
+                projects = inspect_project_destination(plan['manifest'], project_target, protected_profile=plan['target'])
+            return plan, projects
+        def invalid_destination(message):
+            self.restore_summary.setText(f'Destino indisponível. {message}')
+        def prepared(result):
+            plan, projects = result
             if (backup, target, project_target) != (self.current_backup, self.restore_target.text(), self.projects_target.text()):
                 return
             ids = {chat['id'] for chat in plan['incoming']}
             for row, chat in enumerate(plan['manifest']['chats']):
                 self.restore_table.setItem(row, 2, QTableWidgetItem('Nova · será restaurada' if chat['id'] in ids else 'Já existe · será mantida'))
-            self.restore_summary.setText('%s conversas novas e %s já existentes. Formato dos índices e das continuações compatível.' % (len(plan['incoming']), len(plan['skipped'])))
-            self.apply_button.setEnabled(bool(plan['incoming'] or plan['manifest'].get('projects')))
-        self.work(lambda progress: self.engine.restore_plan(backup, target, progress), prepared, 'Conferindo o destino e as continuações…')
+            new = len(plan['incoming'])
+            existing = len(plan['skipped'])
+            new_text = '1 conversa nova' if new == 1 else f'{new} conversas novas'
+            existing_text = '1 já existente' if existing == 1 else f'{existing} já existentes'
+            summary = f'{new_text} · {existing_text}.'
+            has_projects_to_restore = False
+            if projects:
+                if projects['conflicts']:
+                    first = projects['conflicts'][0]
+                    conflicts = len(projects['conflicts'])
+                    conflict_text = '1 conflito de projeto' if conflicts == 1 else f'{conflicts} conflitos de projeto'
+                    self.restore_summary.setText(f'{summary} {conflict_text}. Escolha outro destino.')
+                    self.restore_summary.setToolTip(first)
+                    return
+                project_files = len(projects['files'])
+                new_files = '1 arquivo novo' if project_files == 1 else f'{project_files} arquivos novos'
+                summary += f" Projetos: {new_files} · {projects['identical']} idênticos."
+                has_projects_to_restore = projects['has_changes']
+            self.restore_summary.setText(summary)
+            self.apply_button.setEnabled(bool(plan['incoming'] or has_projects_to_restore))
+        self.work(plan_restore, prepared, 'Conferindo o destino e as continuações…', failed=invalid_destination)
 
     def apply_restore(self):
         if self.busy or not self.current_backup or not self.restore_manifest or not self.apply_button.isEnabled():
@@ -1505,14 +1628,28 @@ class VaultWindow(ChromeWindow):
                 project_message = result['projects']['message']
                 self.projects_summary.setText(project_message)
                 message = project_message + '\n\n' + message
+            for row in range(self.restore_table.rowCount()):
+                self.restore_table.item(row, 2).setText('Disponível no destino')
+            self.restore_summary.setText(message)
             QMessageBox.information(self, 'Dados restaurados', message + ('\n\nCópia de recuperação: ' + result['recovery'] if result.get('recovery') else ''))
-            self.restore_summary.setText(message); self.apply_button.setEnabled(False)
+            if normalized_path(Path(target).resolve()) == normalized_path(self.source.resolve()):
+                self.refresh()
+        def restore_failed(message):
+            self.invalidate_restore_plan()
+            self.restore_summary.setText(f'A restauração não foi concluída. {message}')
         self.work(lambda progress: self.engine.restore(backup, target, progress, project_base=project_base, include_projects=bool(projects)),
-                  restored, 'Preparando restauração protegida…')
+                  restored, 'Preparando restauração protegida…', failed=restore_failed)
 
     def invalidate_projects(self):
-        self.project_plan = None; self.project_locations = {}; self.projects_apply.setEnabled(False)
-        self.apply_button.setEnabled(False)
+        self.project_plan = None; self.projects_apply.setEnabled(False)
+        if self.restore_manifest:
+            projects = [project['name'] for project in self.restore_manifest.get('projects', [])]
+            self.projects_summary.setToolTip(', '.join(projects))
+            if len(projects) <= 2:
+                self.projects_summary.setText('Pastas incluídas: ' + ', '.join(projects) if projects else '')
+            else:
+                self.projects_summary.setText(f'{len(projects)} pastas incluídas no backup')
+        self.invalidate_restore_plan()
 
     def apply_link_repair(self):
         from vault_link_repair import repair_links
@@ -1534,6 +1671,7 @@ class VaultWindow(ChromeWindow):
         def applied(result):
             self.restore_summary.setText(result['message'])
             recovery = result.get('recovery')
+            self.add_history('Correção de links', result['message'])
             QMessageBox.information(self, 'Correção de links', result['message'] + ('\n\nCópia de recuperação\n' + recovery if recovery else ''))
 
         self.work(lambda progress: repair_links(self.engine, manifest, target, project_base, progress),
@@ -1582,8 +1720,13 @@ class VaultWindow(ChromeWindow):
         if path: self.projects_target.setText(path)
 
     def prepare_projects(self):
-        if not self.current_backup: return
+        if self.busy or not self.current_backup: return
         from vault_projects import project_plan
+        backup, destination = self.current_backup, self.projects_target.text()
+        self.invalidate_projects()
+        if not destination.strip():
+            self.projects_summary.setText('Informe a pasta que vai receber os projetos.')
+            return
         def prepared(plan):
             self.project_plan = plan
             dialog = QDialog(self); dialog.setWindowTitle('Prévia das pastas dos projetos'); dialog.resize(900, 440); box = QVBoxLayout(dialog)
@@ -1599,7 +1742,7 @@ class VaultWindow(ChromeWindow):
             text = label(message, 'Subtitle'); text.setWordWrap(True); box.addWidget(text); box.addWidget(button('Fechar prévia', callback=dialog.accept), 0, Qt.AlignmentFlag.AlignRight)
             self.projects_summary.setText('%s pastas · %s arquivos novos · %s conflitos. Destino: %s' % (len(plan['projects']), len(plan['files']), len(plan['conflicts']), plan['destination']))
             self.projects_apply.setEnabled(not plan['conflicts']); dialog.exec()
-        self.work(lambda progress: project_plan(self.engine, self.current_backup, self.projects_target.text(), progress), prepared, 'Conferindo pastas e arquivos existentes…')
+        self.work(lambda progress: project_plan(self.engine, backup, destination, progress), prepared, 'Conferindo pastas e arquivos existentes…')
 
     def apply_projects(self):
         if not self.project_plan or self.project_plan['conflicts']: return
@@ -1607,22 +1750,28 @@ class VaultWindow(ChromeWindow):
         reply = QMessageBox.question(self, 'Restaurar pastas dos projetos?', 'Destinos:\n' + locations + '\n\nFeche o Codex. Os arquivos novos serão adicionados; arquivos diferentes bloqueiam a operação.\n\nDepois, ao restaurar conversas novas, suas pastas de trabalho serão ajustadas para esses destinos. Links antigos no texto e caminhos fora das pastas incluídas permanecem como estavam.', QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
         if reply != QMessageBox.StandardButton.Yes: return
         from vault_projects import restore_projects
+        backup, destination = self.current_backup, self.projects_target.text()
+        self.invalidate_restore_plan()
         def restored(result):
-            self.project_locations = result['mapping']; self.project_plan = None; self.projects_apply.setEnabled(False)
+            self.project_plan = None; self.projects_apply.setEnabled(False)
             self.add_history('Pastas restauradas', '%s arquivos novos' % result['restored_files'])
             self.projects_summary.setText(result['message']); QMessageBox.information(self, 'Pastas restauradas', result['message'])
-        self.work(lambda progress: restore_projects(self.engine, self.current_backup, self.projects_target.text(), progress), restored, 'Restaurando pastas dos projetos…')
+        self.work(lambda progress: restore_projects(self.engine, backup, destination, progress), restored, 'Restaurando pastas dos projetos…')
 
     def choose_target(self):
         path = QFileDialog.getExistingDirectory(self, 'Escolher a pasta .codex de destino', self.restore_target.text())
         if path: self.restore_target.setText(path); self.apply_button.setEnabled(False)
 
     def choose_source(self):
+        if self.busy:
+            return
         path = QFileDialog.getExistingDirectory(self, 'Escolher pasta de dados do Codex', str(self.source))
         if path:
-            self.source = Path(path); self.source_edit.setText(path); self.selected.clear(); self.save_settings(); self.refresh()
+            self.read_catalog(Path(path))
 
     def choose_backup_dir(self):
+        if self.busy:
+            return
         path = QFileDialog.getExistingDirectory(self, 'Escolher onde guardar os backups', str(self.backup_dir))
         if path: self.backup_dir = Path(path); self.backup_edit.setText(path); self.save_settings(); self.fill_backups()
 
