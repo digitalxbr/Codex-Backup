@@ -134,8 +134,6 @@ STYLE = '''
 QWidget {font-family: "Segoe UI";font-size: 13px;color:#242424;}
 QMainWindow, QDialog {background:#ffffff;}
 QFrame#Sidebar {background:#f8f9f8;border-right:1px solid #e6e9e6;}
-QLabel#SidebarMark {background:#ffffff;border:1px solid #e2e8e3;border-radius:9px;}
-QLabel#Brand {font-size:17px;font-weight:650;color:#222824;}
 QFrame#SidebarDivider {background:#e5e9e5;}
 QFrame#SidebarInfo {border-top:1px solid #e5e9e5;}
 QLabel#SidebarStorage {font-size:12px;font-weight:600;color:#3d4841;}
@@ -531,19 +529,6 @@ class VaultWindow(QMainWindow):
         self.sidebar.setObjectName('Sidebar')
         self.side_layout = QVBoxLayout(self.sidebar)
         self.side_layout.setSpacing(4)
-
-        brand = QHBoxLayout()
-        brand.setContentsMargins(5, 0, 5, 0)
-        brand.setSpacing(9)
-        logo = label('', 'SidebarMark')
-        logo.setFixedSize(34, 34)
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        logo.setPixmap(icon('vault', '#345247', 22).pixmap(22, 22))
-        brand.addWidget(logo)
-        self.brand_name = label('Codex Backup', 'Brand')
-        brand.addWidget(self.brand_name, 1)
-        self.side_layout.addLayout(brand)
-        self.side_layout.addSpacing(18)
 
         self.nav = QButtonGroup(self.sidebar)
         self.nav.idClicked.connect(self.navigate)
@@ -1019,7 +1004,6 @@ class VaultWindow(QMainWindow):
         self.sidebar.setVisible(not (cloud and self.cloud_expanded))
         self.sidebar.setFixedWidth(72 if cloud else 216)
         self.side_layout.setContentsMargins(*(10, 14, 10, 16) if cloud else (12, 18, 12, 16))
-        self.brand_name.setVisible(not cloud)
         self.sidebar_info.setVisible(not cloud)
         for item in self.nav.buttons():
             if bool(item.property('compact')) != cloud:
