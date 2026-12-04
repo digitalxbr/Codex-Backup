@@ -13,15 +13,15 @@ import traceback
 import zipfile
 
 import markdown2
-from PySide6.QtCore import Qt, QEvent, QSize, QUrl, QObject, Signal, QSignalBlocker, QRunnable, QThreadPool, QTimer, QStandardPaths
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap, QPainter, QImage, QImageReader, QDesktopServices, QKeySequence, QShortcut, QTextDocument
+from PySide6.QtCore import Qt, QEvent, QPointF, QRectF, QSize, QUrl, QObject, Signal, QSignalBlocker, QRunnable, QThreadPool, QTimer, QStandardPaths
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap, QPainter, QPainterPath, QPen, QImage, QImageReader, QDesktopServices, QKeySequence, QShortcut, QTextDocument
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication, QWidget, QFrame, QLabel, QPushButton, QToolButton, QButtonGroup,
     QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget, QLineEdit, QTableWidget,
     QTableWidgetItem, QHeaderView, QAbstractItemView, QCheckBox, QFileDialog,
     QMessageBox, QDialog, QTextBrowser, QProgressBar, QComboBox, QScrollArea,
-    QMenu, QMenuBar, QSizePolicy, QStyle, QStyleOptionButton, QSplitter, QListWidget, QTabBar, QSpinBox,
+    QMenu, QMenuBar, QSizePolicy, QSplitter, QListWidget, QTabBar, QSpinBox,
 )
 
 from vault_core import Catalog, VaultEngine, VaultError, app_data, default_home, human_size, normalized_path, now, APP_VERSION
@@ -201,8 +201,7 @@ QTableWidget {background:white;border:1px solid #e6e6e3;border-radius:12px;gridl
 QTableWidget::item {border-bottom:1px solid #efefec;padding:8px 12px;}
 QTableWidget::item:selected {color:#222;background:#f4f4f1;}
 QHeaderView::section {background:#f8f8f6;border:none;border-bottom:1px solid #e7e7e4;padding:13px 12px;text-align:left;color:#676767;font-size:12px;font-weight:500;}
-QCheckBox::indicator {width:16px;height:16px;border:1px solid #cfcfcb;border-radius:4px;background:white;}
-QCheckBox::indicator:checked {background:#1e1e1e;border-color:#1e1e1e;}
+QScrollArea#ConversationGrid, QWidget#ConversationGridViewport, QWidget#ConversationGridContent {background:#ffffff;}
 QProgressBar {background:#e8e8e4;border:0;border-radius:3px;max-height:6px;min-height:6px;}
 QProgressBar::chunk {background:#292929;border-radius:3px;}
 QScrollBar:vertical {width:8px;background:transparent;}
@@ -259,6 +258,58 @@ class Task(QRunnable):
             self.signals.error.emit(str(exc))
 
 
+def draw_conversation_check(painter, rect, state, enabled, focused=False):
+    size = 17
+    box = QRectF(0, 0, size, size)
+    box.moveCenter(QRectF(rect).center())
+    x, y = box.left(), box.top()
+    marked = state != Qt.CheckState.Unchecked
+    if marked:
+        fill = QColor('#244436' if enabled else '#81938a')
+        border = fill
+    else:
+        fill = QColor('#ffffff' if enabled else '#f5f6f5')
+        border = QColor('#87978e' if enabled else '#d2dad4')
+
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(fill)
+    painter.setPen(border)
+    painter.drawRoundedRect(box, 4, 4)
+    if marked:
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        pen = QPen(QColor('#ffffff'), 1.8)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        if state == Qt.CheckState.PartiallyChecked:
+            painter.drawLine(QPointF(x + 4.5, y + 8.5), QPointF(x + 12.5, y + 8.5))
+        else:
+            mark = QPainterPath(QPointF(x + 4.2, y + 8.7))
+            mark.lineTo(x + 7.2, y + 11.7)
+            mark.lineTo(x + 12.8, y + 5.4)
+            painter.drawPath(mark)
+    if focused:
+        painter.setPen(QColor('#567865'))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(box.adjusted(-2, -2, 2, 2), 6, 6)
+    painter.restore()
+
+
+class ConversationCheckBox(QCheckBox):
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(24, 24)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def paintEvent(self, event):
+        with QPainter(self) as painter:
+            draw_conversation_check(painter, self.rect(), self.checkState(), self.isEnabled(), self.hasFocus())
+
+    def hitButton(self, position):
+        return self.rect().contains(position)
+
+
 class CheckHeader(QHeaderView):
     toggled = Signal(bool)
 
@@ -270,16 +321,7 @@ class CheckHeader(QHeaderView):
     def paintSection(self, painter, rect, index):
         super().paintSection(painter, rect, index)
         if index == 0:
-            option = QStyleOptionButton()
-            option.rect = self.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option)
-            option.rect.moveCenter(rect.center())
-            indicator = {Qt.CheckState.Checked: QStyle.StateFlag.State_On,
-                         Qt.CheckState.PartiallyChecked: QStyle.StateFlag.State_NoChange,
-                         Qt.CheckState.Unchecked: QStyle.StateFlag.State_Off}
-            option.state = indicator[self.check_state]
-            if self.has_rows:
-                option.state |= QStyle.StateFlag.State_Enabled
-            self.style().drawControl(QStyle.ControlElement.CE_CheckBox, option, painter)
+            draw_conversation_check(painter, rect, self.check_state, self.has_rows)
 
     def mousePressEvent(self, event):
         if self.logicalIndexAt(event.position().toPoint()) == 0:
@@ -708,12 +750,26 @@ class VaultWindow(ChromeWindow):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        for col, width in [(0, 43), (2, 100), (3, 165), (4, 90), (5, 48)]:
+        for col, width in [(0, 52), (2, 100), (3, 165), (4, 90), (5, 48)]:
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed); self.table.setColumnWidth(col, width)
         self.table.cellDoubleClicked.connect(lambda row, column: self.preview_chat(self.visible_chats[row]) if row < len(self.visible_chats) else None)
         self.chat_stack.addWidget(self.table)
-        self.grid_scroll = QScrollArea(); self.grid_scroll.setWidgetResizable(True); self.grid_scroll.setFrameShape(QFrame.Shape.NoFrame); self.grid_scroll.setStyleSheet('QScrollArea{background:white;}')
-        self.grid_content = QWidget(); self.grid_layout = QGridLayout(self.grid_content); self.grid_layout.setContentsMargins(0, 0, 0, 0); self.grid_layout.setSpacing(14); self.grid_scroll.setWidget(self.grid_content); self.chat_stack.addWidget(self.grid_scroll)
+        self.grid_scroll = QScrollArea()
+        self.grid_scroll.setObjectName('ConversationGrid')
+        self.grid_scroll.viewport().setObjectName('ConversationGridViewport')
+        self.grid_scroll.setWidgetResizable(True)
+        self.grid_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        grid_content = QWidget()
+        grid_content.setObjectName('ConversationGridContent')
+        grid_content.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        cards = QVBoxLayout(grid_content)
+        cards.setContentsMargins(0, 0, 0, 0)
+        self.grid_layout = QGridLayout()
+        self.grid_layout.setSpacing(14)
+        cards.addLayout(self.grid_layout)
+        cards.addStretch()
+        self.grid_scroll.setWidget(grid_content)
+        self.chat_stack.addWidget(self.grid_scroll)
         empty = QWidget(); empty_layout = QVBoxLayout(empty); empty_layout.setSpacing(10); empty_layout.addStretch(1)
         self.empty_conversations_title = label('', 'EmptyStateTitle')
         empty_layout.addWidget(self.empty_conversations_title, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -1248,7 +1304,7 @@ class VaultWindow(ChromeWindow):
         for row, chat in enumerate(self.visible_chats):
             self.table.setRowHeight(row, 61)
             wrap = QWidget(); check_layout = QHBoxLayout(wrap); check_layout.setContentsMargins(0, 0, 0, 0)
-            check = self.conversation_checkbox(chat); check.setFixedSize(24, 24)
+            check = self.conversation_checkbox(chat)
             check_layout.addWidget(check, 0, Qt.AlignmentFlag.AlignCenter); self.table.setCellWidget(row, 0, wrap)
             name = QWidget(); name_layout = QVBoxLayout(name); name_layout.setContentsMargins(10, 4, 10, 4); name_layout.setSpacing(1)
             name_layout.addStretch()
@@ -1269,7 +1325,7 @@ class VaultWindow(ChromeWindow):
         self.fill_grid(); self.update_conversation_view(); self.selection_changed()
 
     def conversation_checkbox(self, chat):
-        check = QCheckBox()
+        check = ConversationCheckBox()
         check.setAccessibleName('Selecionar ' + chat.title)
         check.setChecked(chat.id in self.selected)
         check.toggled.connect(lambda selected: self.toggle_chat(chat, selected))
@@ -1285,15 +1341,21 @@ class VaultWindow(ChromeWindow):
     def fill_grid(self):
         while self.grid_layout.count():
             item = self.grid_layout.takeAt(0)
-            if item.widget(): item.widget().deleteLater()
+            if item.widget():
+                item.widget().hide()
+                item.widget().deleteLater()
+        columns = max(2, min(3, len(self.visible_chats)))
+        for column in range(3):
+            self.grid_layout.setColumnStretch(column, int(column < columns))
         for index, chat in enumerate(self.visible_chats):
             card = QFrame(); card.setObjectName('Card'); layout = QVBoxLayout(card); layout.setContentsMargins(18, 18, 18, 18); layout.setSpacing(12)
             top = QHBoxLayout(); top.addWidget(self.conversation_checkbox(chat)); top.addStretch()
             top.addWidget(self.conversation_menu_button(chat)); layout.addLayout(top)
             layout.addWidget(ConversationTitle(chat.title, lambda checked=False, c=chat: self.preview_chat(c)))
-            layout.addWidget(label('%s mensagens · %s' % (chat.messages, human_size(chat.size)), 'Muted')); layout.addWidget(label(date_text(chat.updated), 'Muted'))
-            self.grid_layout.addWidget(card, index // 3, index % 3)
-        self.grid_layout.setRowStretch(len(self.visible_chats) // 3 + 1, 1)
+            count = '1 mensagem' if chat.messages == 1 else f'{chat.messages} mensagens'
+            layout.addWidget(label(f'{count} · {human_size(chat.size)}', 'Muted'))
+            layout.addWidget(label(date_text(chat.updated), 'Muted'))
+            self.grid_layout.addWidget(card, index // columns, index % columns)
 
     def change_view(self, grid):
         self.conversation_grid = grid
