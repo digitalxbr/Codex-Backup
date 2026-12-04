@@ -132,19 +132,19 @@ QWidget {font-family: "Segoe UI";font-size: 13px;color:#242424;}
 QMainWindow, QDialog {background:#ffffff;}
 QFrame#Sidebar {background:#f7f8f7;border-right:1px solid #e8ebe8;}
 QLabel#Brand {font-size:18px;font-weight:650;}
-QLabel#Muted {color:#858585;font-size:12px;}
-QLabel#PageTitle {font-size:26px;font-weight:650;letter-spacing:-0.5px;}
-QLabel#ConversationHeading {font-size:36px;font-weight:650;color:#202521;}
+QLabel#Muted {color:#646e67;font-size:12px;}
+QLabel#PageTitle {font-size:36px;font-weight:650;color:#202521;}
 QLabel#ConversationSummary {font-size:14px;color:#59635d;}
-QLabel#ConversationEmptyTitle {font-size:18px;font-weight:650;color:#26312a;}
+QLabel#EmptyStateTitle {font-size:18px;font-weight:650;color:#26312a;}
+QLabel#SectionHeading {font-size:16px;font-weight:650;color:#26312a;}
 QLabel#SidebarStorage {font-size:12px;font-weight:600;color:#38463d;}
 QLabel#Subtitle {font-size:14px;color:#686868;}
 QFrame#Card {background:white;border:1px solid #e6e6e4;border-radius:13px;}
 QPushButton#ConversationTitle {text-align:left;background:transparent;border:1px solid transparent;border-radius:4px;padding:0 0 0 1px;font-size:14px;font-weight:600;color:#202020;}
 QPushButton#ConversationTitle:hover {text-decoration:underline;}
 QPushButton#ConversationTitle:focus {border-color:#878787;}
-QTableWidget#ConversationTable {border:0;border-top:1px solid #e7ebe8;border-radius:0;}
-QTableWidget#ConversationTable QHeaderView::section {background:#f7f9f7;border-bottom:1px solid #e7ebe8;color:#59635d;font-weight:600;}
+QTableWidget[workspaceTable="true"] {border:0;border-top:1px solid #e7ebe8;border-radius:0;}
+QTableWidget[workspaceTable="true"] QHeaderView::section {background:#f7f9f7;border-bottom:1px solid #e7ebe8;color:#59635d;font-weight:600;}
 QFrame#ConversationViews {background:#f4f6f4;border:1px solid #e2e8e3;border-radius:9px;}
 QFrame#ConversationViews QToolButton:checked {background:#244436;}
 QToolButton#ConversationActions:focus {border:1px solid #829287;}
@@ -490,7 +490,7 @@ class VaultWindow(QMainWindow):
         brand = QHBoxLayout(); logo = QLabel(); logo.setPixmap(icon('vault', size=27).pixmap(27, 27)); brand.addWidget(logo)
         brand.addWidget(label('Codex Backup', 'Brand'), 1); side.addLayout(brand); side.addSpacing(30)
         self.nav = {}
-        sections = [('Conversas', 'chat'), ('Backup', 'layers'), ('Nuvem', 'cloud'), ('Restaurar', 'restore'), ('Histórico', 'history'), ('Configurações', 'settings')]
+        sections = [('Conversas', 'chat'), ('Backups', 'layers'), ('Nuvem', 'cloud'), ('Restaurar', 'restore'), ('Histórico', 'history'), ('Configurações', 'settings')]
         for index, (title, symbol) in enumerate(sections, start=1):
             item = QPushButton('  ' + title); item.setObjectName('Nav'); item.setIcon(icon(symbol, size=21)); item.setIconSize(QSize(21, 21)); item.setCheckable(True)
             item.setCursor(Qt.CursorShape.PointingHandCursor); item.clicked.connect(lambda checked=False, i=index: self.navigate(i))
@@ -502,7 +502,7 @@ class VaultWindow(QMainWindow):
         side.addWidget(label('Versão ' + APP_VERSION, 'Muted')); shell.addWidget(sidebar)
         body = QVBoxLayout(); body.setContentsMargins(28, 20, 28, 16); body.setSpacing(16); shell.addLayout(body, 1)
         breadcrumb = QHBoxLayout()
-        self.breadcrumb = label('Conversas', size=11); breadcrumb.addWidget(self.breadcrumb); breadcrumb.addStretch()
+        breadcrumb.addStretch()
         self.source_chip = label('Perfil local', 'Pill'); breadcrumb.addWidget(self.source_chip)
         self.refresh_button = tool('refresh', 'Atualizar conversas · F5', self.refresh); breadcrumb.addWidget(self.refresh_button)
         body.addLayout(breadcrumb)
@@ -519,13 +519,9 @@ class VaultWindow(QMainWindow):
         self.navigate(1)
 
     def make_dashboard(self):
-        page = QWidget()
-        outer = QHBoxLayout(page); outer.setContentsMargins(0, 0, 0, 0)
-        content = QWidget(); content.setMaximumWidth(1020)
-        outer.addWidget(content, 1)
-        layout = QVBoxLayout(content); layout.setContentsMargins(0, 14, 0, 0); layout.setSpacing(20)
+        page, layout = self.workspace_layout()
         heading = QHBoxLayout(); texts = QVBoxLayout(); texts.setSpacing(5)
-        texts.addWidget(label('Conversas', 'ConversationHeading'))
+        texts.addWidget(label('Conversas', 'PageTitle'))
         self.conversation_summary = label('Carregando conversas…', 'ConversationSummary')
         texts.addWidget(self.conversation_summary); heading.addLayout(texts, 1)
         self.backup_button = button('Criar backup de todas', primary=True, callback=self.backup_selected)
@@ -548,7 +544,7 @@ class VaultWindow(QMainWindow):
         self.chat_stack = QStackedWidget(); layout.addWidget(self.chat_stack, 1)
         self.conversation_grid = False
         self.conversation_checks = {}
-        self.table = QTableWidget(0, 6); self.table.setObjectName('ConversationTable')
+        self.table = QTableWidget(0, 6); self.table.setObjectName('ConversationTable'); self.table.setProperty('workspaceTable', True)
         header = CheckHeader(self.table); self.table.setHorizontalHeader(header); header.toggled.connect(self.select_all)
         self.table.setHorizontalHeaderLabels(['', 'Conversa', 'Mensagens', 'Atualizada em', 'Tamanho', ''])
         self.table.verticalHeader().hide(); self.table.setShowGrid(False); self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -562,29 +558,60 @@ class VaultWindow(QMainWindow):
         self.grid_scroll = QScrollArea(); self.grid_scroll.setWidgetResizable(True); self.grid_scroll.setFrameShape(QFrame.Shape.NoFrame); self.grid_scroll.setStyleSheet('QScrollArea{background:white;}')
         self.grid_content = QWidget(); self.grid_layout = QGridLayout(self.grid_content); self.grid_layout.setContentsMargins(0, 0, 0, 0); self.grid_layout.setSpacing(14); self.grid_scroll.setWidget(self.grid_content); self.chat_stack.addWidget(self.grid_scroll)
         empty = QWidget(); empty_layout = QVBoxLayout(empty); empty_layout.setSpacing(10); empty_layout.addStretch(1)
-        self.empty_conversations_title = label('', 'ConversationEmptyTitle')
+        self.empty_conversations_title = label('', 'EmptyStateTitle')
         empty_layout.addWidget(self.empty_conversations_title, 0, Qt.AlignmentFlag.AlignHCenter)
         self.empty_conversations_action = button('Limpar filtros', callback=self.resolve_empty_conversations)
         empty_layout.addWidget(self.empty_conversations_action, 0, Qt.AlignmentFlag.AlignHCenter)
         empty_layout.addStretch(2); self.chat_stack.addWidget(empty)
         return page
 
-    def page_layout(self, title, subtitle):
-        page = QWidget(); layout = QVBoxLayout(page); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(16)
-        layout.addWidget(label(title, 'PageTitle')); text = label(subtitle, 'Subtitle'); text.setWordWrap(True); layout.addWidget(text)
+    def workspace_layout(self, *, wide=False):
+        page = QWidget()
+        outer = QHBoxLayout(page); outer.setContentsMargins(0, 0, 0, 0)
+        content = QWidget()
+        if not wide:
+            content.setMaximumWidth(1020)
+        outer.addWidget(content, 1)
+        layout = QVBoxLayout(content); layout.setContentsMargins(0, 14, 0, 0); layout.setSpacing(20)
         return page, layout
 
+    def page_layout(self, title, subtitle, action=None, *, wide=False):
+        page, layout = self.workspace_layout(wide=wide)
+        heading = QHBoxLayout(); copy = QVBoxLayout(); copy.setSpacing(5)
+        copy.addWidget(label(title, 'PageTitle'))
+        if subtitle:
+            text = label(subtitle, 'ConversationSummary'); text.setWordWrap(True); copy.addWidget(text)
+        heading.addLayout(copy, 1)
+        if action:
+            heading.addWidget(action, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayout(heading)
+        return page, layout
+
+    def table_with_empty_state(self, table, title, description):
+        stack = QStackedWidget(); stack.addWidget(table)
+        empty = QWidget(); content = QVBoxLayout(empty); content.setSpacing(8)
+        content.addStretch(1)
+        content.addWidget(label(title, 'EmptyStateTitle'), 0, Qt.AlignmentFlag.AlignHCenter)
+        text = label(description, 'Subtitle'); text.setWordWrap(True); text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        content.addWidget(text)
+        content.addStretch(2); stack.addWidget(empty)
+        stack.setCurrentIndex(1)
+        return stack
+
     def make_backups(self):
-        page, layout = self.page_layout('Seus backups', 'Conversas, continuações, imagens e, quando escolhidas, pastas dos projetos no mesmo pacote.')
-        actions = QHBoxLayout(); actions.addWidget(button('Novo backup', 'plus', True, self.backup_selected)); actions.addWidget(button('Abrir pasta', 'folder', callback=self.open_backup_folder)); actions.addStretch(); actions.addWidget(button('Adicionar backup', 'folder', callback=self.open_backup_file)); layout.addLayout(actions)
-        self.backup_table = QTableWidget(0, 5); self.backup_table.setHorizontalHeaderLabels(['Arquivo', 'Criado em', 'Conversas', 'Tamanho', 'Ações']); self.style_table(self.backup_table)
+        new_backup = button('Criar backup', primary=True, callback=self.backup_selected)
+        page, layout = self.page_layout('Backups', 'Confira suas cópias locais e abra arquivos .cvault.', new_backup)
+        actions = QHBoxLayout(); actions.addWidget(button('Abrir pasta de backups', callback=self.open_backup_folder)); actions.addWidget(button('Abrir arquivo .cvault', callback=self.open_backup_file)); actions.addStretch(); layout.addLayout(actions)
+        self.backup_table = QTableWidget(0, 5); self.backup_table.setHorizontalHeaderLabels(['Arquivo', 'Criado em', 'Conversas', 'Tamanho', '']); self.style_table(self.backup_table)
         self.backup_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        for i, width in [(1, 175), (2, 110), (3, 110), (4, 145)]: self.backup_table.setColumnWidth(i, width)
-        layout.addWidget(self.backup_table, 1)
-        layout.addWidget(label('A verificação confere o manifesto, os arquivos e seus hashes. A abertura no Codex é conferida após restaurar.', 'Muted'))
+        for i, width in [(1, 165), (2, 94), (3, 94), (4, 48)]: self.backup_table.setColumnWidth(i, width)
+        self.backup_table.cellDoubleClicked.connect(lambda row, _: self.load_backup(self.backups[row], preview=True) if row < len(self.backups) else None)
+        self.backup_results = self.table_with_empty_state(self.backup_table, 'Nenhum backup nesta lista', 'Crie um backup ou abra um arquivo .cvault que você já tem.')
+        layout.addWidget(self.backup_results, 1)
         return page
 
     def make_cloud(self):
+        page, workspace = self.page_layout('Nuvem', 'Abra seus serviços de armazenamento em abas dentro do aplicativo.', wide=True)
         browser = QFrame()
         browser.setObjectName('CloudBrowser')
         layout = QVBoxLayout(browser)
@@ -621,6 +648,7 @@ class VaultWindow(QMainWindow):
         toolbar_row.addWidget(self.cloud_back)
         self.cloud_forward = tool('arrow', 'Avançar', lambda: self.current_cloud_view().forward())
         self.cloud_reload = tool('refresh', 'Atualizar página', lambda: self.current_cloud_view().reload())
+        self.cloud_forward.setAccessibleName('Avançar'); self.cloud_reload.setAccessibleName('Atualizar página')
         toolbar_row.addWidget(self.cloud_forward)
         toolbar_row.addWidget(self.cloud_reload)
         self.cloud_location = QLineEdit()
@@ -647,7 +675,8 @@ class VaultWindow(QMainWindow):
             self.cloud_sections.addWidget(placeholder)
         layout.addWidget(self.cloud_sections, 1)
         self.cloud_tabs.currentChanged.connect(self.show_cloud_section)
-        return browser
+        workspace.addWidget(browser, 1)
+        return page
 
     def show_cloud_section(self, index):
         self.cloud_sections.setCurrentIndex(index)
@@ -690,7 +719,9 @@ class VaultWindow(QMainWindow):
         if view:
             url = view.url()
             address = url.toDisplayString() if url.host() else view.service_url.toDisplayString()
-            if url.host() == 'accounts.google.com':
+            if view.page().isLoading():
+                message = 'Carregando página…'
+            elif url.host() == 'accounts.google.com':
                 message = 'Se o Google bloquear o login nesta aba, use o botão para abrir o serviço no navegador padrão.'
             elif view.load_failed:
                 message = 'A página não carregou. Atualize a aba para tentar de novo.'
@@ -712,25 +743,22 @@ class VaultWindow(QMainWindow):
             opener.load(url)
 
     def make_restore(self):
-        page, layout = self.page_layout('Restaurar backup', 'Escolha um backup e confira o destino neste usuário do Windows.')
+        choose_backup = button('Escolher backup', primary=True, callback=self.choose_restore)
+        page, layout = self.page_layout('Restaurar', 'Confira as conversas e o destino antes de iniciar a restauração.', choose_backup)
         source_card = QFrame()
         source_card.setObjectName('Card')
         source_row = QHBoxLayout(source_card)
         source_row.setContentsMargins(18, 16, 18, 16)
         source_row.setSpacing(14)
-        image = QLabel()
-        image.setPixmap(icon('restore', '#686861', 26).pixmap(26, 26))
-        source_row.addWidget(image)
         source_text = QVBoxLayout()
         source_text.setSpacing(5)
-        self.restore_filename = label('Nenhum backup selecionado', size=13, bold=True)
+        self.restore_filename = label('Nenhum backup selecionado', 'SectionHeading')
         self.restore_filename.setWordWrap(True)
         self.restore_summary = label('Selecione um arquivo .cvault para começar.', 'Subtitle')
         self.restore_summary.setWordWrap(True)
         source_text.addWidget(self.restore_filename)
         source_text.addWidget(self.restore_summary)
         source_row.addLayout(source_text, 1)
-        source_row.addWidget(button('Escolher backup', 'folder', callback=self.choose_restore))
         layout.addWidget(source_card)
 
         self.restore_details = QWidget()
@@ -742,7 +770,7 @@ class VaultWindow(QMainWindow):
         destination_box = QVBoxLayout(destinations)
         destination_box.setContentsMargins(18, 14, 18, 14)
         destination_box.setSpacing(10)
-        destination_box.addWidget(label('Destinos', size=12, bold=True))
+        destination_box.addWidget(label('Pastas de destino', 'SectionHeading'))
         for title, attr, initial, choose in (
             ('Conversas', 'restore_target', default_home(), self.choose_target),
             ('Projetos', 'projects_target', documents_folder(), self.choose_projects_target),
@@ -776,7 +804,7 @@ class VaultWindow(QMainWindow):
         self.restore_table.setColumnWidth(2, 210)
         details.addWidget(self.restore_table, 1)
 
-        options = button('Mais opções', 'more')
+        options = button('Opções avançadas')
         options.setObjectName('RestoreOptions')
         menu = QMenu(options)
         menu.addAction('Ver conteúdo do backup', self.preview_backup)
@@ -790,8 +818,8 @@ class VaultWindow(QMainWindow):
         actions = QHBoxLayout()
         actions.addWidget(options)
         actions.addStretch()
-        self.plan_button = button('Conferir compatibilidade', 'shield', callback=self.prepare_restore)
-        self.apply_button = button('Restaurar neste Codex', 'restore', True, self.apply_restore)
+        self.plan_button = button('Conferir destino', callback=self.prepare_restore)
+        self.apply_button = button('Restaurar conversas', primary=True, callback=self.apply_restore)
         self.apply_button.setEnabled(False)
         actions.addWidget(self.plan_button)
         actions.addWidget(self.apply_button)
@@ -806,19 +834,40 @@ class VaultWindow(QMainWindow):
         return page
 
     def make_history(self):
-        page, layout = self.page_layout('Histórico do Codex Backup', 'Acompanhe as cópias, verificações e restaurações feitas por este aplicativo.')
-        self.history_table = QTableWidget(0, 4); self.history_table.setHorizontalHeaderLabels(['Data', 'Operação', 'Detalhe', 'Situação']); self.style_table(self.history_table); self.history_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch); self.history_table.setColumnWidth(0, 175); self.history_table.setColumnWidth(1, 160); self.history_table.setColumnWidth(3, 155); layout.addWidget(self.history_table, 1); self.fill_history(); return page
+        page, layout = self.page_layout('Histórico', 'Acompanhe os backups, verificações e restaurações neste perfil.')
+        self.history_table = QTableWidget(0, 4)
+        self.history_table.setHorizontalHeaderLabels(['Data', 'Operação', 'Detalhes', 'Situação']); self.style_table(self.history_table)
+        self.history_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        for column, width in [(0, 165), (1, 145), (3, 155)]: self.history_table.setColumnWidth(column, width)
+        self.history_results = self.table_with_empty_state(self.history_table, 'Nenhuma atividade registrada', 'Os backups, verificações e restaurações aparecem aqui conforme você usa o aplicativo.')
+        layout.addWidget(self.history_results, 1); self.fill_history()
+        return page
 
     def make_settings(self):
-        page, layout = self.page_layout('Configurações', 'Defina de onde ler suas conversas e onde guardar as cópias.')
-        card = QFrame(); card.setObjectName('Card'); form = QVBoxLayout(card); form.setContentsMargins(25, 25, 25, 25); form.setSpacing(12)
-        form.addWidget(label('Pasta de dados do Codex', size=11, bold=True)); row = QHBoxLayout(); self.source_edit = QLineEdit(str(self.source)); self.source_edit.setReadOnly(True); row.addWidget(self.source_edit, 1); row.addWidget(button('Escolher pasta', 'folder', callback=self.choose_source)); form.addLayout(row)
-        form.addSpacing(10); form.addWidget(label('Pasta dos backups', size=11, bold=True)); row = QHBoxLayout(); self.backup_edit = QLineEdit(str(self.backup_dir)); self.backup_edit.setReadOnly(True); row.addWidget(self.backup_edit, 1); row.addWidget(button('Alterar pasta', 'folder', callback=self.choose_backup_dir)); form.addLayout(row)
-        form.addSpacing(10); note = label('O backup das conversas não inclui credenciais de login. Para levar os arquivos de trabalho, marque Incluir também as pastas dos projetos ao criar o backup.', 'Muted'); note.setWordWrap(True); form.addWidget(note)
+        page, layout = self.page_layout('Configurações', 'Gerencie as pastas usadas pelo Codex Backup.')
+        card = QFrame(); card.setObjectName('Card'); form = QVBoxLayout(card); form.setContentsMargins(22, 20, 22, 22); form.setSpacing(12)
+        form.addWidget(label('Pastas locais', 'SectionHeading'))
+        for field, title, path, action in (
+            ('source_edit', 'Pasta de dados do Codex', self.source, self.choose_source),
+            ('backup_edit', 'Pasta dos backups', self.backup_dir, self.choose_backup_dir),
+        ):
+            editor = QLineEdit(str(path)); editor.setReadOnly(True); editor.setAccessibleName(title)
+            setattr(self, field, editor)
+            caption = label(title); caption.setBuddy(editor); form.addWidget(caption)
+            row = QHBoxLayout(); row.addWidget(editor, 1)
+            change = button('Alterar pasta', callback=action); change.setAccessibleName('Alterar ' + title.lower())
+            row.addWidget(change); form.addLayout(row)
         layout.addWidget(card)
-        about = QFrame(); about.setObjectName('Card'); al = QVBoxLayout(about); al.setContentsMargins(25, 22, 25, 22); al.addWidget(label('Codex Backup ' + APP_VERSION, size=12, bold=True)); description = label('Aplicativo independente para preservar e conferir conversas locais do Codex.', 'Subtitle'); description.setWordWrap(True); al.addWidget(description); al.addWidget(button('Abrir relatórios locais', 'folder', callback=lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(app_data())))), 0, Qt.AlignmentFlag.AlignLeft); layout.addWidget(about); layout.addStretch(); return page
+        about = QFrame(); about.setObjectName('Card'); row = QHBoxLayout(about); row.setContentsMargins(22, 18, 22, 18)
+        copy = QVBoxLayout(); copy.addWidget(label('Diagnóstico', 'SectionHeading'))
+        copy.addWidget(label(f'Codex Backup · Versão {APP_VERSION}', 'Muted')); row.addLayout(copy, 1)
+        row.addWidget(button('Abrir relatórios locais', callback=lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(app_data())))))
+        layout.addWidget(about); layout.addStretch()
+        return page
 
     def style_table(self, table):
+        table.setProperty('workspaceTable', True)
+        table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         table.verticalHeader().hide(); table.setShowGrid(False); table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
     def focus_conversation_search(self):
@@ -828,8 +877,6 @@ class VaultWindow(QMainWindow):
 
     def navigate(self, index):
         for i, item in self.nav.items(): item.setChecked(i == index)
-        self.breadcrumb.setText(self.nav[index].text().strip())
-        self.breadcrumb.setVisible(index != 1)
         self.pages.setCurrentIndex(index - 1)
         if index == 2: self.fill_backups()
         if index == 3: self.show_cloud_section(self.cloud_tabs.currentIndex())
@@ -997,6 +1044,14 @@ class VaultWindow(QMainWindow):
         menu.addAction('Abrir pasta do arquivo', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(chat.canonical.parent))))
         menu.exec(widget.mapToGlobal(widget.rect().bottomLeft()))
 
+    def backup_menu(self, path, anchor):
+        menu = QMenu(self)
+        menu.addAction('Ver conteúdo', lambda: self.load_backup(path, preview=True))
+        menu.addAction('Verificar integridade', lambda: self.verify_backup(path))
+        menu.addSeparator()
+        menu.addAction('Preparar restauração', lambda: self.load_backup(path))
+        menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+
     def export_chat(self, chat):
         preview = Preview(self.catalog, chat, self); preview.export(); preview.deleteLater()
 
@@ -1046,17 +1101,24 @@ class VaultWindow(QMainWindow):
                 continue
         self.backups = sorted(entries, key=lambda path: entries[path].st_mtime, reverse=True)
         self.backup_table.setRowCount(len(self.backups))
+        self.backup_results.setCurrentIndex(0 if self.backups else 1)
         for row, path in enumerate(self.backups):
             self.backup_table.setRowHeight(row, 58)
             try:
                 with zipfile.ZipFile(path) as archive: metadata = json.loads(archive.read('manifest.json'))
                 count = len(metadata.get('chats', [])); created = metadata.get('created', '')
             except Exception: count = '—'; created = ''
-            for column, value in enumerate([path.name, date_text(created), str(count), human_size(entries[path].st_size)]): self.backup_table.setItem(row, column, QTableWidgetItem(value))
-            actions = QWidget(); layout = QHBoxLayout(actions); layout.setContentsMargins(3, 0, 3, 0)
-            layout.addWidget(tool('eye', 'Ver conteúdo', lambda checked=False, p=path: self.load_backup(p, preview=True)))
-            layout.addWidget(tool('shield', 'Verificar todos os arquivos', lambda checked=False, p=path: self.verify_backup(p)))
-            layout.addWidget(tool('restore', 'Preparar restauração', lambda checked=False, p=path: self.load_backup(p))); self.backup_table.setCellWidget(row, 4, actions)
+            filename = ConversationTitle(path.name, lambda checked=False, p=path: self.load_backup(p, preview=True))
+            filename.setAccessibleName('Ver conteúdo de ' + path.name); filename.setToolTip(str(path))
+            name_cell = QWidget(); name_layout = QHBoxLayout(name_cell); name_layout.setContentsMargins(10, 0, 8, 0)
+            name_layout.addWidget(filename); self.backup_table.setCellWidget(row, 0, name_cell)
+            for column, value in enumerate([date_text(created), str(count), human_size(entries[path].st_size)], start=1):
+                self.backup_table.setItem(row, column, QTableWidgetItem(value))
+            actions = QWidget(); layout = QHBoxLayout(actions); layout.setContentsMargins(0, 0, 0, 0)
+            more = tool('more', 'Ações do backup'); more.setObjectName('ConversationActions')
+            more.setAccessibleName('Ações de ' + path.name)
+            more.clicked.connect(lambda checked=False, p=path, anchor=more: self.backup_menu(p, anchor))
+            layout.addWidget(more, 0, Qt.AlignmentFlag.AlignCenter); self.backup_table.setCellWidget(row, 4, actions)
         stored = sum(entry.st_size for entry in entries.values())
         count = len(self.backups)
         copies = '1 backup' if count == 1 else f'{count} backups'
@@ -1087,7 +1149,7 @@ class VaultWindow(QMainWindow):
             self.restore_details.show()
             self.projects_row.setVisible(bool(projects))
             self.projects_summary.setVisible(bool(projects))
-            self.apply_button.setText('Restaurar projetos e conversas' if projects else 'Restaurar neste Codex')
+            self.apply_button.setText('Restaurar conversas e projetos' if projects else 'Restaurar conversas')
             self.projects_check.setEnabled(bool(projects))
             self.projects_check.setVisible(bool(projects))
             self.projects_apply.setVisible(bool(projects))
@@ -1099,7 +1161,10 @@ class VaultWindow(QMainWindow):
             for row, chat in enumerate(manifest['chats']):
                 self.restore_table.setRowHeight(row, 44)
                 for column, value in enumerate([chat['title'], str(chat['messages']), 'A conferir']): self.restore_table.setItem(row, column, QTableWidgetItem(value))
-            self.restore_summary.setText('%s conversas · %s arquivos verificados' % (len(manifest['chats']), len(manifest['files'])))
+            conversations, files = len(manifest['chats']), len(manifest['files'])
+            conversation_text = '1 conversa' if conversations == 1 else f'{conversations} conversas'
+            file_text = '1 arquivo verificado' if files == 1 else f'{files} arquivos verificados'
+            self.restore_summary.setText(f'{conversation_text} · {file_text}')
             self.apply_button.setEnabled(False)
             if preview: self.preview_backup()
             else: self.navigate(4)
@@ -1295,9 +1360,11 @@ class VaultWindow(QMainWindow):
     def fill_history(self):
         if not hasattr(self, 'history_table'): return
         entries = list(reversed(self.history_entries)); self.history_table.setRowCount(len(entries))
+        self.history_results.setCurrentIndex(0 if entries else 1)
         for row, entry in enumerate(entries):
             self.history_table.setRowHeight(row, 54)
-            for column, text in enumerate([date_text(entry['date']), entry['operation'], entry['detail'], entry['status']]): self.history_table.setItem(row, column, QTableWidgetItem(text))
+            for column, text in enumerate([date_text(entry['date']), entry['operation'], entry['detail'], entry['status']]):
+                item = QTableWidgetItem(text); item.setToolTip(text); self.history_table.setItem(row, column, item)
 
     def closeEvent(self, event):
         if self.busy:

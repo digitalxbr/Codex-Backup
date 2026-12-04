@@ -1,4 +1,4 @@
-CODEX BACKUP 1.2.19 — CONVERSAS E PROJETOS
+CODEX BACKUP 1.2.20 — CONVERSAS E PROJETOS
 
 Aplicativo independente de backup e leitura de conversas, inspirado na referência visual enviada. Não é um produto oficial da OpenAI.
 
