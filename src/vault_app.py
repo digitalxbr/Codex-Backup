@@ -31,21 +31,21 @@ CLOUD_TABS = (
     ('Página inicial', 'home', None),
     ('Google Drive', 'folder', 'https://drive.google.com/drive/my-drive'),
     ('GitHub', 'layers', 'https://github.com/'),
+    ('pCloud', 'cloud-upload', 'https://my.pcloud.com/'),
+    ('Internxt', 'lock', 'https://drive.internxt.com/'),
+    ('Proton Drive', 'shield', 'https://drive.proton.me/'),
+    ('iCloud Drive', 'cloud', 'https://www.icloud.com/iclouddrive/'),
+    ('MEGA', 'mega', 'https://mega.nz/'),
+    ('Icedrive', 'snowflake', 'https://icedrive.net/dashboard'),
 )
 
 CLOUD_SERVICES = (
     ('Armazenar em uma conta', 'cloud', (
         ('Dropbox', 'https://www.dropbox.com/home'),
-        ('Proton Drive', 'https://drive.proton.me/'),
-        ('MEGA', 'https://mega.nz/'),
-        ('pCloud', 'https://my.pcloud.com/'),
         ('Box', 'https://app.box.com/'),
-        ('iCloud Drive', 'https://www.icloud.com/iclouddrive/'),
         ('Koofr', 'https://app.koofr.net/'),
         ('Filen', 'https://drive.filen.io/'),
-        ('Internxt', 'https://drive.internxt.com/'),
         ('kDrive', 'https://ksuite.infomaniak.com/kdrive'),
-        ('Icedrive', 'https://icedrive.net/dashboard'),
         ('MediaFire', 'https://www.mediafire.com/myfiles/'),
     )),
     ('Transferir por link', 'export', (
@@ -66,6 +66,10 @@ ICONS = {
     'chat': '<path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1-6a8 8 0 0 1-1-5 8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/>',
     'layers': '<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
     'cloud': '<path d="M6 18a5 5 0 1 1 .7-9.9A6 6 0 0 1 18 7a5.5 5.5 0 0 1 .5 11z"/>',
+    'cloud-upload': '<path d="M8 19H6a5 5 0 1 1 .7-9.9A6 6 0 0 1 18 8a5.5 5.5 0 0 1 .5 11H16M12 21v-9m-3 3 3-3 3 3"/>',
+    'lock': '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
+    'mega': '<circle cx="12" cy="12" r="9"/><path d="M7.5 15.5v-7l4.5 4 4.5-4v7"/>',
+    'snowflake': '<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3m-6 16 3-3 3 3M4 10l4-1-1-4m13 9-4 1 1 4M4 14l4 1-1 4m13-9-4-1 1-4"/>',
     'restore': '<path d="M3 11a9 9 0 1 1 2.3 7M3 4v7h7M12 7v6l4 2"/>',
     'history': '<circle cx="12" cy="12" r="9"/><path d="M12 6v7l4 2"/>',
     'settings': '<path d="m9 3-1 3-3 1-2 4 2 2v4l4 2 3-1 3 1 4-2v-4l2-2-2-4-3-1-1-3z"/><circle cx="12" cy="12" r="3"/>',
@@ -198,7 +202,7 @@ QToolTip {background:white;color:#333;border:1px solid #ddd;padding:6px;}
 QFrame#CloudBrowser {background:#f5f8f7;border:1px solid #dbe5e1;border-radius:16px;}
 QFrame#CloudTabStrip {background:#e7eeeb;border-top-left-radius:15px;border-top-right-radius:15px;}
 QTabBar#CloudTabs::tab {background:transparent;color:#536861;border:1px solid transparent;border-bottom:0;
-  border-top-left-radius:9px;border-top-right-radius:9px;min-width:115px;padding:8px 14px;margin-right:4px;font-weight:600;}
+  border-top-left-radius:9px;border-top-right-radius:9px;padding:8px 6px;font-size:12px;font-weight:600;}
 QTabBar#CloudTabs::tab:hover {background:#f0f5f3;}
 QTabBar#CloudTabs::tab:selected {background:#ffffff;color:#173c34;border-color:#dce6e2;}
 QToolButton#CloudServices {background:#f7faf8;color:#21483e;border:1px solid #cbded5;border-radius:8px;padding:5px 21px 5px 9px;font-weight:600;}
@@ -541,6 +545,10 @@ class VaultWindow(QMainWindow):
         self.cloud_tabs.setDocumentMode(True)
         self.cloud_tabs.setDrawBase(False)
         self.cloud_tabs.setExpanding(False)
+        self.cloud_tabs.setIconSize(QSize(16, 16))
+        self.cloud_tabs.setElideMode(Qt.TextElideMode.ElideNone)
+        self.cloud_tabs.setUsesScrollButtons(True)
+        self.cloud_tabs.setSelectionBehaviorOnRemove(QTabBar.SelectionBehavior.SelectPreviousTab)
         for name, symbol, _ in CLOUD_TABS:
             self.cloud_tabs.addTab(icon(symbol, '#356456', 16), name)
         tab_row.addWidget(self.cloud_tabs, 0, Qt.AlignmentFlag.AlignBottom)
