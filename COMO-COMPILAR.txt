@@ -1,0 +1,14 @@
+Codex Backup — código-fonte
+
+Requer Windows x64 e Python 3.14 (usa compression.zstd da biblioteca padrão).
+
+No PowerShell, dentro desta pasta:
+  py -3.14 -m venv .venv
+  .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+  .\.venv\Scripts\python.exe src\vault_app.py
+
+Compilar:
+  .\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --windowed --name "Codex Backup" --icon assets\vault.ico --paths src src\vault_app.py
+
+O aplicativo e os ícones próprios podem ser modificados. Bibliotecas de terceiros mantêm suas próprias licenças, incluídas em licencas. Qt/PySide6 são bibliotecas dinâmicas sem alterações locais; este código e as instruções permitem reconstruir o aplicativo com versões modificadas compatíveis.
+Não há chaves, senhas, conversas ou dados de teste privados neste pacote.
