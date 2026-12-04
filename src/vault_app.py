@@ -13,7 +13,7 @@ import traceback
 import zipfile
 
 import markdown2
-from PySide6.QtCore import Qt, QEvent, QPointF, QRectF, QSize, QUrl, QObject, Signal, QSignalBlocker, QRunnable, QThreadPool, QTimer, QStandardPaths
+from PySide6.QtCore import Qt, QEvent, QPoint, QPointF, QRectF, QSize, QUrl, QObject, Signal, QSignalBlocker, QRunnable, QThreadPool, QTimer, QStandardPaths
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap, QPainter, QPainterPath, QPen, QImage, QImageReader, QDesktopServices, QKeySequence, QShortcut, QTextDocument
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -130,6 +130,21 @@ def tool(symbol, tooltip, callback=None):
     if callback:
         widget.clicked.connect(callback)
     return widget
+
+
+def show_actions_menu(menu, anchor):
+    size = menu.sizeHint()
+    origin = anchor.mapToGlobal(QPoint())
+    screen = QApplication.screenAt(anchor.mapToGlobal(anchor.rect().center())) or anchor.screen()
+    bounds = screen.availableGeometry()
+    gap = 4
+    x = origin.x() + anchor.width() - size.width()
+    y = origin.y() + anchor.height() + gap
+    if y + size.height() > bounds.bottom() + 1:
+        y = origin.y() - gap - size.height()
+    x = max(bounds.left(), min(x, bounds.right() + 1 - size.width()))
+    y = max(bounds.top(), min(y, bounds.bottom() + 1 - size.height()))
+    menu.exec(QPoint(x, y))
 
 
 def date_text(value):
@@ -1443,7 +1458,7 @@ class VaultWindow(ChromeWindow):
         menu.addAction('Criar backup desta conversa', lambda: self.backup_ids({chat.id}))
         menu.addAction('Exportar HTML com imagens', lambda: self.export_chat(chat))
         menu.addAction('Abrir pasta do arquivo', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(chat.canonical.parent))))
-        menu.exec(widget.mapToGlobal(widget.rect().bottomLeft()))
+        show_actions_menu(menu, widget)
 
     def backup_menu(self, path, anchor):
         menu = QMenu(self)
@@ -1451,7 +1466,7 @@ class VaultWindow(ChromeWindow):
         menu.addAction('Verificar integridade', lambda: self.verify_backup(path))
         menu.addSeparator()
         menu.addAction('Preparar restauração', lambda: self.load_backup(path))
-        menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+        show_actions_menu(menu, anchor)
 
     def export_chat(self, chat):
         preview = Preview(self.catalog, chat, self); preview.export(); preview.deleteLater()
