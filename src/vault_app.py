@@ -39,24 +39,6 @@ CLOUD_TABS = (
     ('Icedrive', 'snowflake', 'https://icedrive.net/dashboard'),
 )
 
-CLOUD_SERVICES = (
-    ('Armazenar em uma conta', 'cloud', (
-        ('Dropbox', 'https://www.dropbox.com/home'),
-        ('Box', 'https://app.box.com/'),
-        ('Koofr', 'https://app.koofr.net/'),
-        ('Filen', 'https://drive.filen.io/'),
-        ('kDrive', 'https://ksuite.infomaniak.com/kdrive'),
-        ('MediaFire', 'https://www.mediafire.com/myfiles/'),
-    )),
-    ('Transferir por link', 'export', (
-        ('Gofile', 'https://gofile.io/'),
-        ('SwissTransfer', 'https://www.swisstransfer.com/'),
-        ('WeTransfer', 'https://wetransfer.com/'),
-        ('Filemail', 'https://www.filemail.com/'),
-    )),
-)
-
-
 def documents_folder():
     path = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
     return Path(path) if path else Path.home() / 'Documents'
@@ -205,9 +187,6 @@ QTabBar#CloudTabs::tab {background:transparent;color:#536861;border:1px solid tr
   border-top-left-radius:9px;border-top-right-radius:9px;padding:8px 6px;font-size:12px;font-weight:600;}
 QTabBar#CloudTabs::tab:hover {background:#f0f5f3;}
 QTabBar#CloudTabs::tab:selected {background:#ffffff;color:#173c34;border-color:#dce6e2;}
-QToolButton#CloudServices {background:#f7faf8;color:#21483e;border:1px solid #cbded5;border-radius:8px;padding:5px 21px 5px 9px;font-weight:600;}
-QToolButton#CloudServices:hover, QToolButton#CloudServices:pressed {background:#dcece4;border-color:#a9caba;}
-QToolButton#CloudServices::menu-indicator {subcontrol-position:right center;right:7px;}
 QFrame#CloudToolbar {background:white;border-bottom:1px solid #dfe8e4;}
 QLineEdit#CloudLocation {background:#f0f5f3;color:#29473e;border:1px solid #dce8e2;border-radius:15px;padding:7px 12px;}
 QLineEdit#CloudLocation:focus {background:#ffffff;border-color:#438674;}
@@ -545,16 +524,14 @@ class VaultWindow(QMainWindow):
         self.cloud_tabs.setDocumentMode(True)
         self.cloud_tabs.setDrawBase(False)
         self.cloud_tabs.setExpanding(False)
+        self.cloud_tabs.setMovable(False)
+        self.cloud_tabs.setTabsClosable(False)
         self.cloud_tabs.setIconSize(QSize(16, 16))
         self.cloud_tabs.setElideMode(Qt.TextElideMode.ElideNone)
         self.cloud_tabs.setUsesScrollButtons(True)
-        self.cloud_tabs.setSelectionBehaviorOnRemove(QTabBar.SelectionBehavior.SelectPreviousTab)
         for name, symbol, _ in CLOUD_TABS:
             self.cloud_tabs.addTab(icon(symbol, '#356456', 16), name)
         tab_row.addWidget(self.cloud_tabs, 0, Qt.AlignmentFlag.AlignBottom)
-        services = self.make_cloud_services_button()
-        services.setContentsMargins(0, 0, 0, 3)
-        tab_row.addWidget(services, 0, Qt.AlignmentFlag.AlignVCenter)
         tab_row.addStretch()
         layout.addWidget(strip)
 
@@ -594,55 +571,29 @@ class VaultWindow(QMainWindow):
         layout.addWidget(self.cloud_web_note)
         self.cloud_sections = QStackedWidget()
         self.cloud_profile = None
-        self.cloud_web_pages = {}
         self.cloud_search_pages = QStackedWidget()
         self.cloud_start = self.make_cloud_start()
         self.cloud_search_pages.addWidget(self.cloud_start)
         self.cloud_sections.addWidget(self.cloud_search_pages)
-        for index in range(1, len(CLOUD_TABS)):
+        for _ in CLOUD_TABS[1:]:
             placeholder = QWidget()
             web_layout = QVBoxLayout(placeholder)
             web_layout.setContentsMargins(0, 0, 0, 0)
             self.cloud_sections.addWidget(placeholder)
-            self.cloud_web_pages[index] = placeholder
         layout.addWidget(self.cloud_sections, 1)
         self.cloud_tabs.currentChanged.connect(self.show_cloud_section)
         return browser
 
-    def make_cloud_services_button(self):
-        services = QToolButton()
-        services.setObjectName('CloudServices')
-        services.setText('Mais serviços')
-        services.setAccessibleName('Mais serviços de armazenamento e transferência')
-        services.setIcon(icon('plus', '#356456', 15))
-        services.setIconSize(QSize(15, 15))
-        services.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        services.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        services.setCursor(Qt.CursorShape.PointingHandCursor)
-        menu = QMenu(services)
-        for group, symbol, entries in CLOUD_SERVICES:
-            section = menu.addMenu(icon(symbol, '#356456', 16), group)
-            for name, url in entries:
-                action = section.addAction(name)
-                action.triggered.connect(lambda checked=False, service=name, address=url: self.open_cloud_service(service, address))
-        services.setMenu(menu)
-        return services
-
     def show_cloud_section(self, index):
-        if index == 0:
-            self.cloud_sections.setCurrentWidget(self.cloud_search_pages)
-        elif index in self.cloud_web_pages:
-            placeholder = self.cloud_web_pages[index]
-            self.cloud_sections.setCurrentWidget(placeholder)
-            if placeholder.layout().count() == 0:
-                view = self.make_cloud_view(placeholder)
+        self.cloud_sections.setCurrentIndex(index)
+        self.cloud_location.setReadOnly(index != 0)
+        if index > 0:
+            page = self.cloud_sections.currentWidget()
+            if page.layout().count() == 0:
+                view = self.make_cloud_view(page)
                 view.service_url = QUrl(CLOUD_TABS[index][2])
-                placeholder.layout().addWidget(view)
+                page.layout().addWidget(view)
                 view.load(view.service_url)
-        else:
-            view = self.cloud_tabs.tabData(index)
-            if view is not None:
-                self.cloud_sections.setCurrentWidget(view)
         self.update_cloud_address(force=True)
 
     def make_cloud_start(self):
@@ -685,6 +636,7 @@ class VaultWindow(QMainWindow):
         return page
 
     def focus_cloud_location(self):
+        self.cloud_tabs.setCurrentIndex(0)
         self.cloud_location.setFocus()
         self.cloud_location.selectAll()
 
@@ -695,6 +647,8 @@ class VaultWindow(QMainWindow):
         self.update_cloud_address(force=True)
 
     def submit_cloud_input(self, field):
+        if self.cloud_tabs.currentIndex() != 0:
+            return
         try:
             url = browser_input_url(field.text())
         except ValueError as error:
@@ -770,7 +724,7 @@ class VaultWindow(QMainWindow):
                 message = 'Se o Google bloquear o login nesta aba, use o botão para abrir o serviço no navegador padrão.'
             elif view.load_failed:
                 message = 'A página não carregou. Atualize a aba para tentar de novo.'
-        if force or not self.cloud_location.hasFocus():
+        if force or not search_tab or not self.cloud_location.hasFocus():
             self.cloud_location.setText(address)
         self.cloud_web_note.setText(message)
         self.cloud_web_note.setVisible(bool(message))
@@ -781,57 +735,10 @@ class VaultWindow(QMainWindow):
             self.cloud_web_note.setText('O Windows não conseguiu abrir o navegador padrão.')
             self.cloud_web_note.show()
 
-    def open_cloud_service(self, name, url):
-        for index in range(len(CLOUD_TABS), self.cloud_tabs.count()):
-            if self.cloud_tabs.tabData(index).property('cloudService') == url:
-                self.cloud_tabs.setCurrentIndex(index)
-                return
-        view = self.make_cloud_view(self.cloud_sections)
-        view.setProperty('cloudService', url)
-        view.service_url = QUrl(url)
-        self.add_cloud_tab(name, view)
-        view.load(view.service_url)
-
     def open_cloud_popup(self, opener, request):
-        popup_count = sum(not self.cloud_tabs.tabData(index).property('cloudService')
-                          for index in range(len(CLOUD_TABS), self.cloud_tabs.count()))
-        if popup_count >= 5:
-            return
         url = request.requestedUrl()
-        if not url.isEmpty() and url.scheme() != 'https' and url.toString() != 'about:blank':
-            return
-        view = self.make_cloud_view(self.cloud_sections)
-        view.service_url = opener.service_url
-        view.urlChanged.connect(lambda url: self.rename_cloud_popup(view, url))
-        self.add_cloud_tab('Nova aba', view)
-        request.openIn(view.page())
-
-    def add_cloud_tab(self, name, view):
-        self.cloud_sections.addWidget(view)
-        index = self.cloud_tabs.addTab(name)
-        self.cloud_tabs.setTabData(index, view)
-        close = QToolButton()
-        close.setText('×')
-        close.setToolTip('Fechar aba')
-        close.setAccessibleName('Fechar aba')
-        close.clicked.connect(lambda: self.close_cloud_popup(view))
-        self.cloud_tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, close)
-        view.page().windowCloseRequested.connect(lambda: self.close_cloud_popup(view))
-        self.cloud_tabs.setCurrentIndex(index)
-
-    def rename_cloud_popup(self, view, url):
-        for index in range(len(CLOUD_TABS), self.cloud_tabs.count()):
-            if self.cloud_tabs.tabData(index) is view:
-                self.cloud_tabs.setTabText(index, url.host() or 'Nova aba')
-                return
-
-    def close_cloud_popup(self, view):
-        for index in range(len(CLOUD_TABS), self.cloud_tabs.count()):
-            if self.cloud_tabs.tabData(index) is view:
-                self.cloud_tabs.removeTab(index)
-                self.cloud_sections.removeWidget(view)
-                view.deleteLater()
-                return
+        if request.isUserInitiated() and url.scheme() == 'https' and url.host():
+            opener.load(url)
 
     def make_restore(self):
         page, layout = self.page_layout('Restaurar backup', 'Escolha um backup e confira o destino neste usuário do Windows.')

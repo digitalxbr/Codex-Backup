@@ -1,4 +1,4 @@
-CODEX BACKUP 1.2.13 — CONVERSAS E PROJETOS
+CODEX BACKUP 1.2.14 — CONVERSAS E PROJETOS
 
 Aplicativo independente de backup e leitura de conversas, inspirado na referência visual enviada. Não é um produto oficial da OpenAI.
 
@@ -42,8 +42,7 @@ Relatórios e preparação das pastas: %LOCALAPPDATA%\CodexBackup\project-restor
 Se houver imagens indisponíveis na origem, o pacote informa a falta. Imagens recuperadas de eventos podem ter a resolução do preview disponível.
 
 NUVEM
-A primeira aba da seção Nuvem permite pesquisar no Google ou abrir um endereço HTTPS. Use Enter ou o botão Pesquisar. A barra de endereço também aceita pesquisas e pode ser selecionada com Ctrl+L. Depois da Página inicial, a barra tem abas fixas para Google Drive, GitHub, pCloud, Internxt, Proton Drive, iCloud Drive, MEGA e Icedrive. Use as setas da barra quando a janela estiver estreita. Use o botão de abrir no navegador padrão se o serviço exigir um navegador externo para login. O navegador interno mantém um perfil local separado em %LOCALAPPDATA%\CodexBackup\cloud-browser.
-O botão Mais serviços, no fim da barra de abas, abre cada provedor em uma aba do próprio aplicativo. Em Armazenar em uma conta, há Dropbox, Box, Koofr, Filen, kDrive e MediaFire. Em Transferir por link, há Gofile, SwissTransfer, WeTransfer e Filemail. Para enviar um backup, selecione o .cvault na página do serviço. O Gofile gratuito guarda os arquivos temporariamente. Consulte os termos de retenção e de compartilhamento do provedor escolhido.
+A seção Nuvem tem nove abas fixas. A Página inicial permite pesquisar no Google ou abrir um endereço HTTPS. Use Enter ou o botão Pesquisar. Ctrl+L leva à barra de endereço editável da Página inicial. As outras abas abrem Google Drive, GitHub, pCloud, Internxt, Proton Drive, iCloud Drive, MEGA e Icedrive. Links HTTPS que pedem uma nova aba abrem na aba de origem quando clicados. Use as setas da barra quando a janela estiver estreita. Use o botão de abrir no navegador padrão se um serviço exigir outro navegador para login. O navegador interno mantém um perfil local separado em %LOCALAPPDATA%\CodexBackup\cloud-browser.
 
 ARQUIVOS E DADOS
 Backups padrão: Documentos\Codex Backup (alterável nas configurações).
