@@ -131,14 +131,18 @@ STYLE = '''
 QWidget {font-family: "Segoe UI";font-size: 13px;color:#242424;}
 QMainWindow, QDialog {background:#ffffff;}
 QFrame#Sidebar {background:#f7f7f6;border-right:1px solid #e6e6e4;}
-QLabel#Brand {font-size:23px;font-weight:700;letter-spacing:-0.8px;}
+QLabel#Brand {font-size:18px;font-weight:650;}
 QLabel#Muted {color:#858585;font-size:12px;}
 QLabel#PageTitle {font-size:26px;font-weight:650;letter-spacing:-0.5px;}
-QLabel#WelcomeTitle {font-size:28px;font-weight:700;letter-spacing:-0.6px;}
+QLabel#ConversationHeading {font-size:32px;font-weight:650;color:#222222;}
+QLabel#ConversationSummary {font-size:13px;color:#656565;}
 QLabel#Subtitle {font-size:14px;color:#686868;}
-QLabel#StatValue {font-size:24px;font-weight:650;}
 QFrame#Card {background:white;border:1px solid #e6e6e4;border-radius:13px;}
-QFrame#Welcome {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #fcfcfb,stop:1 #f3f3f1);border:1px solid #e9e9e6;border-radius:15px;}
+QPushButton#ConversationTitle {text-align:left;background:transparent;border:1px solid transparent;border-radius:4px;padding:0 0 0 1px;font-size:14px;font-weight:600;color:#202020;}
+QPushButton#ConversationTitle:hover {text-decoration:underline;}
+QPushButton#ConversationTitle:focus {border-color:#878787;}
+QTableWidget#ConversationTable {border:0;border-top:1px solid #eeeeee;border-radius:0;}
+QTableWidget#ConversationTable QHeaderView::section {background:#ffffff;border-bottom:1px solid #eaeaea;color:#626262;}
 QPushButton {background:#ffffff;border:1px solid #dededb;border-radius:9px;padding:10px 16px;font-weight:550;min-height:19px;}
 QPushButton:hover {background:#f4f4f2;border-color:#c8c8c5;}
 QPushButton:disabled {color:#a5a5a5;background:#f5f5f4;border-color:#e8e8e6;}
@@ -245,6 +249,22 @@ def preview_image_size(size):
     if size.width() > PREVIEW_IMAGE_SIZE.width() or size.height() > PREVIEW_IMAGE_SIZE.height():
         return size.scaled(PREVIEW_IMAGE_SIZE, Qt.AspectRatioMode.KeepAspectRatio).expandedTo(QSize(1, 1))
     return size
+
+
+class ConversationTitle(QPushButton):
+    def __init__(self, title, callback):
+        super().__init__(title)
+        self.full_title = title
+        self.setObjectName('ConversationTitle')
+        self.setToolTip(title)
+        self.setAccessibleName('Abrir conversa ' + title)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.clicked.connect(callback)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setText(self.fontMetrics().elidedText(self.full_title, Qt.TextElideMode.ElideRight, max(0, self.width() - 4)))
 
 
 class SafeBrowser(QTextBrowser):
@@ -437,9 +457,8 @@ class VaultWindow(QMainWindow):
         shell = QHBoxLayout(central); shell.setContentsMargins(0, 0, 0, 0); shell.setSpacing(0)
         sidebar = QFrame(); sidebar.setObjectName('Sidebar'); sidebar.setFixedWidth(228)
         side = QVBoxLayout(sidebar); side.setContentsMargins(18, 25, 18, 18); side.setSpacing(7)
-        brand = QHBoxLayout(); logo = QLabel(); logo.setPixmap(icon('vault', size=36).pixmap(36, 36)); brand.addWidget(logo)
-        brand_text = QVBoxLayout(); brand_text.setSpacing(0); brand_text.addWidget(label('Codex Backup', 'Brand')); brand_text.addWidget(label('Suas conversas, preservadas.', 'Muted'))
-        brand.addLayout(brand_text); side.addLayout(brand); side.addSpacing(38)
+        brand = QHBoxLayout(); logo = QLabel(); logo.setPixmap(icon('vault', size=27).pixmap(27, 27)); brand.addWidget(logo)
+        brand.addWidget(label('Codex Backup', 'Brand'), 1); side.addLayout(brand); side.addSpacing(30)
         self.nav = {}
         sections = [('Conversas', 'chat'), ('Backup', 'layers'), ('Nuvem', 'cloud'), ('Restaurar', 'restore'), ('Histórico', 'history'), ('Configurações', 'settings')]
         for index, (title, symbol) in enumerate(sections, start=1):
@@ -454,9 +473,9 @@ class VaultWindow(QMainWindow):
         side.addSpacing(12); side.addWidget(label('Local · aplicativo independente', 'Muted'))
         side.addWidget(label('Versão ' + APP_VERSION, 'Muted')); shell.addWidget(sidebar)
         body = QVBoxLayout(); body.setContentsMargins(28, 20, 28, 16); body.setSpacing(16); shell.addLayout(body, 1)
-        breadcrumb = QHBoxLayout(); breadcrumb_icon = QLabel(); breadcrumb_icon.setPixmap(icon('home', size=18).pixmap(18, 18)); breadcrumb.addWidget(breadcrumb_icon)
+        breadcrumb = QHBoxLayout()
         self.breadcrumb = label('Conversas', size=11); breadcrumb.addWidget(self.breadcrumb); breadcrumb.addStretch()
-        self.source_chip = label('PERFIL LOCAL', 'Pill'); breadcrumb.addWidget(self.source_chip)
+        self.source_chip = label('Perfil local', 'Pill'); breadcrumb.addWidget(self.source_chip)
         self.refresh_button = tool('refresh', 'Atualizar conversas · F5', self.refresh); breadcrumb.addWidget(self.refresh_button)
         body.addLayout(breadcrumb)
         self.pages = QStackedWidget(); body.addWidget(self.pages, 1)
@@ -473,17 +492,12 @@ class VaultWindow(QMainWindow):
 
     def make_dashboard(self):
         page = QWidget(); layout = QVBoxLayout(page); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(18)
-        welcome = QFrame(); welcome.setObjectName('Welcome'); wl = QHBoxLayout(welcome); wl.setContentsMargins(24, 21, 26, 21)
-        texts = QVBoxLayout(); texts.setSpacing(8); texts.addWidget(label('Suas conversas', 'WelcomeTitle'))
-        texts.addWidget(label('Abra uma conversa para ler ou selecione as que quer incluir no backup.', 'Subtitle'))
-        wl.addLayout(texts, 1); emblem = QLabel(); emblem.setPixmap(icon('vault', '#202020', 66).pixmap(66, 66)); wl.addWidget(emblem); layout.addWidget(welcome)
-        stats = QHBoxLayout(); stats.setSpacing(13); self.stat_values = []
-        for name, symbol in [('Conversas', 'chat'), ('Arquivos', 'layers'), ('Tamanho', 'database')]:
-            card = QFrame(); card.setObjectName('Card'); row = QHBoxLayout(card); row.setContentsMargins(18, 18, 18, 18); row.setSpacing(16)
-            image = QLabel(); image.setPixmap(icon(symbol, size=32).pixmap(32, 32)); row.addWidget(image)
-            values = QVBoxLayout(); values.setSpacing(1); value = label('—', 'StatValue'); values.addWidget(value); values.addWidget(label(name, 'Muted')); row.addLayout(values, 1)
-            self.stat_values.append(value); stats.addWidget(card, 1)
-        layout.addLayout(stats)
+        heading = QHBoxLayout(); texts = QVBoxLayout(); texts.setSpacing(5)
+        texts.addWidget(label('Conversas', 'ConversationHeading'))
+        self.conversation_summary = label('Carregando conversas…', 'ConversationSummary')
+        texts.addWidget(self.conversation_summary); heading.addLayout(texts, 1)
+        self.backup_button = button('Backup de todas', primary=True, callback=self.backup_selected)
+        heading.addWidget(self.backup_button, 0, Qt.AlignmentFlag.AlignVCenter); layout.addLayout(heading)
         toolbar = QHBoxLayout()
         self.search = QLineEdit(); self.search.setPlaceholderText('Buscar conversa…'); self.search.addAction(icon('search', '#96968e', 17), QLineEdit.ActionPosition.LeadingPosition); self.search.setMinimumWidth(210)
         self.search.textChanged.connect(self.fill_chats); toolbar.addWidget(self.search)
@@ -492,22 +506,19 @@ class VaultWindow(QMainWindow):
         self.grid_toggle = tool('grid', 'Exibir em cartões', lambda: self.change_view(True)); self.grid_toggle.setCheckable(True)
         toolbar.addWidget(self.list_toggle); toolbar.addWidget(self.grid_toggle); layout.addLayout(toolbar)
         self.chat_stack = QStackedWidget(); layout.addWidget(self.chat_stack, 1)
-        self.table = QTableWidget(0, 6); self.table.setHorizontalHeaderLabels(['', 'Nome da conversa', 'Mensagens', 'Última atualização', 'Tamanho', 'Ações'])
+        self.table = QTableWidget(0, 6); self.table.setObjectName('ConversationTable')
         header = CheckHeader(self.table); self.table.setHorizontalHeader(header); header.toggled.connect(self.select_all)
-        self.table.setHorizontalHeaderLabels(['', 'Nome da conversa', 'Mensagens', 'Última atualização', 'Tamanho', 'Ações'])
+        self.table.setHorizontalHeaderLabels(['', 'Conversa', 'Mensagens', 'Atualizada em', 'Tamanho', ''])
         self.table.verticalHeader().hide(); self.table.setShowGrid(False); self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        for col, width in [(0, 43), (2, 100), (3, 165), (4, 90), (5, 113)]:
+        for col, width in [(0, 43), (2, 100), (3, 165), (4, 90), (5, 48)]:
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed); self.table.setColumnWidth(col, width)
         self.table.cellDoubleClicked.connect(lambda row, column: self.preview_chat(self.visible_chats[row]) if row < len(self.visible_chats) else None)
         self.chat_stack.addWidget(self.table)
         self.grid_scroll = QScrollArea(); self.grid_scroll.setWidgetResizable(True); self.grid_scroll.setFrameShape(QFrame.Shape.NoFrame); self.grid_scroll.setStyleSheet('QScrollArea{background:white;}')
         self.grid_content = QWidget(); self.grid_layout = QGridLayout(self.grid_content); self.grid_layout.setContentsMargins(0, 0, 0, 0); self.grid_layout.setSpacing(14); self.grid_scroll.setWidget(self.grid_content); self.chat_stack.addWidget(self.grid_scroll)
-        footer = QHBoxLayout(); self.selection_label = label('Selecione conversas para criar um backup', size=10); footer.addWidget(self.selection_label, 1)
-        self.backup_button = button('Criar backup', 'layers', primary=True, callback=self.backup_selected)
-        footer.addWidget(self.backup_button); layout.addLayout(footer)
         return page
 
     def page_layout(self, title, subtitle):
@@ -765,6 +776,7 @@ class VaultWindow(QMainWindow):
     def navigate(self, index):
         for i, item in self.nav.items(): item.setChecked(i == index)
         self.breadcrumb.setText(self.nav[index].text().strip())
+        self.breadcrumb.setVisible(index != 1)
         self.pages.setCurrentIndex(index - 1)
         if index == 2: self.fill_backups()
         if index == 3: self.show_cloud_section(self.cloud_tabs.currentIndex())
@@ -793,8 +805,8 @@ class VaultWindow(QMainWindow):
             catalog = Catalog(source); catalog.scan(progress); return catalog
         def loaded(catalog):
             self.catalog = catalog; self.selected &= {c.id for c in catalog.chats}; self.fill_chats(); self.fill_backups()
-            self.source_chip.setText('PERFIL LOCAL · ' + self.source.parent.name.upper())
-            self.activity.setText('%s conversas lidas · até %s' % (len(catalog.chats), date_text(max((c.last_timestamp for c in catalog.chats), default=''))))
+            self.source_chip.setText('Perfil local · ' + self.source.parent.name)
+            self.activity.clear()
         self.work(load, loaded, 'Lendo conversas e continuações…')
 
     def filtered(self):
@@ -807,25 +819,29 @@ class VaultWindow(QMainWindow):
         if not hasattr(self, 'table'): return
         self.visible_chats = self.filtered(); self.table.setRowCount(len(self.visible_chats))
         for row, chat in enumerate(self.visible_chats):
-            self.table.setRowHeight(row, 65)
+            self.table.setRowHeight(row, 61)
             wrap = QWidget(); check_layout = QHBoxLayout(wrap); check_layout.setContentsMargins(0, 0, 0, 0)
             check = QCheckBox(); check.setFixedSize(24, 24); check.setChecked(chat.id in self.selected)
             check.setAccessibleName('Selecionar ' + chat.title)
             check.stateChanged.connect(lambda state, c=chat: self.toggle_chat(c, state))
             check_layout.addWidget(check, 0, Qt.AlignmentFlag.AlignCenter); self.table.setCellWidget(row, 0, wrap)
-            name = QWidget(); name_layout = QHBoxLayout(name); name_layout.setContentsMargins(9, 4, 10, 4); name_layout.setSpacing(12)
-            emblem = QLabel(); emblem.setPixmap(icon('vault', '#353535', 23).pixmap(23, 23)); name_layout.addWidget(emblem)
-            text_layout = QVBoxLayout(); text_layout.setSpacing(3); title = label(chat.title, size=10, bold=True); title.setToolTip(chat.title); title.setMaximumWidth(420); text_layout.addWidget(title)
-            status = ('Arquivada' if chat.archived else 'Ativa') + (' · %s imagens' % chat.images if chat.images else '')
-            text_layout.addWidget(label(status if not chat.warning else 'Conferência necessária', 'Muted')); name_layout.addLayout(text_layout, 1); self.table.setCellWidget(row, 1, name)
+            name = QWidget(); name_layout = QVBoxLayout(name); name_layout.setContentsMargins(10, 4, 10, 4); name_layout.setSpacing(1)
+            name_layout.addStretch()
+            name_layout.addWidget(ConversationTitle(chat.title, lambda checked=False, c=chat: self.preview_chat(c)))
+            details = ['Arquivada'] if chat.archived else []
+            if chat.images:
+                details.append('1 imagem' if chat.images == 1 else f'{chat.images} imagens')
+            if chat.warning:
+                details.append('Revisão necessária')
+            if details:
+                name_layout.addWidget(label(' · '.join(details), 'Muted'))
+            name_layout.addStretch(); self.table.setCellWidget(row, 1, name)
             for col, text in [(2, str(chat.messages)), (3, date_text(chat.updated)), (4, human_size(chat.size))]:
                 item = QTableWidgetItem(text); item.setForeground(QColor('#666661')); self.table.setItem(row, col, item)
-            actions = QWidget(); actions_layout = QHBoxLayout(actions); actions_layout.setContentsMargins(0, 0, 0, 0); actions_layout.setSpacing(1)
-            actions_layout.addWidget(tool('eye', 'Abrir conversa completa', lambda checked=False, c=chat: self.preview_chat(c)))
-            actions_layout.addWidget(tool('download', 'Criar backup desta conversa', lambda checked=False, c=chat: self.backup_ids({c.id})))
-            more = tool('more', 'Mais opções'); more.clicked.connect(lambda checked=False, c=chat, w=more: self.chat_menu(c, w)); actions_layout.addWidget(more); self.table.setCellWidget(row, 5, actions)
-        if self.catalog:
-            self.stat_values[0].setText(str(len(self.catalog.chats))); self.stat_values[1].setText(str(len({p for c in self.catalog.chats for p in c.files}))); self.stat_values[2].setText(human_size(sum(c.size for c in self.catalog.chats)))
+            actions = QWidget(); actions_layout = QHBoxLayout(actions); actions_layout.setContentsMargins(0, 0, 0, 0)
+            more = tool('more', 'Ações da conversa'); more.setAccessibleName('Ações de ' + chat.title)
+            more.clicked.connect(lambda checked=False, c=chat, w=more: self.chat_menu(c, w))
+            actions_layout.addWidget(more, 0, Qt.AlignmentFlag.AlignCenter); self.table.setCellWidget(row, 5, actions)
         self.fill_grid(); self.selection_changed()
 
     def fill_grid(self):
@@ -834,10 +850,11 @@ class VaultWindow(QMainWindow):
             if item.widget(): item.widget().deleteLater()
         for index, chat in enumerate(self.visible_chats):
             card = QFrame(); card.setObjectName('Card'); layout = QVBoxLayout(card); layout.setContentsMargins(18, 18, 18, 18); layout.setSpacing(12)
-            top = QHBoxLayout(); check = QCheckBox(); check.setChecked(chat.id in self.selected); check.stateChanged.connect(lambda state, c=chat: self.toggle_chat(c, state)); top.addWidget(check); top.addStretch(); emblem = QLabel(); emblem.setPixmap(icon('vault', size=25).pixmap(25, 25)); top.addWidget(emblem); layout.addLayout(top)
-            title = label(chat.title, size=12, bold=True); title.setWordWrap(True); layout.addWidget(title)
+            top = QHBoxLayout(); check = QCheckBox(); check.setAccessibleName('Selecionar ' + chat.title); check.setChecked(chat.id in self.selected); check.stateChanged.connect(lambda state, c=chat: self.toggle_chat(c, state)); top.addWidget(check); top.addStretch()
+            more = tool('more', 'Ações da conversa'); more.setAccessibleName('Ações de ' + chat.title)
+            more.clicked.connect(lambda checked=False, c=chat, w=more: self.chat_menu(c, w)); top.addWidget(more); layout.addLayout(top)
+            layout.addWidget(ConversationTitle(chat.title, lambda checked=False, c=chat: self.preview_chat(c)))
             layout.addWidget(label('%s mensagens · %s' % (chat.messages, human_size(chat.size)), 'Muted')); layout.addWidget(label(date_text(chat.updated), 'Muted'))
-            layout.addWidget(button('Abrir conversa', 'eye', callback=lambda checked=False, c=chat: self.preview_chat(c)))
             self.grid_layout.addWidget(card, index // 3, index % 3)
         self.grid_layout.setRowStretch(len(self.visible_chats) // 3 + 1, 1)
 
@@ -858,7 +875,16 @@ class VaultWindow(QMainWindow):
 
     def selection_changed(self):
         chats = [c for c in (self.catalog.chats if self.catalog else []) if c.id in self.selected]
-        self.selection_label.setText('%s conversa%s selecionada%s · %s' % (len(chats), 's' if len(chats) != 1 else '', 's' if len(chats) != 1 else '', human_size(sum(c.size for c in chats))) if chats else 'Selecione as conversas que deseja preservar')
+        if chats:
+            count = len(chats)
+            summary = ('1 conversa selecionada' if count == 1 else f'{count} conversas selecionadas') + ' · ' + human_size(sum(c.size for c in chats))
+        elif self.catalog:
+            count = len(self.catalog.chats)
+            conversations = '1 conversa' if count == 1 else f'{count} conversas'
+            summary = f'{conversations} · {human_size(sum(c.size for c in self.catalog.chats))}' if count else 'Nenhuma conversa encontrada neste perfil'
+        else:
+            summary = 'Carregando conversas…'
+        self.conversation_summary.setText(summary)
         self.backup_button.setText('Criar backup' if chats else 'Backup de todas')
 
     def preview_chat(self, chat):
@@ -867,7 +893,11 @@ class VaultWindow(QMainWindow):
         Preview(self.catalog, chat, self).exec()
 
     def chat_menu(self, chat, widget):
-        menu = QMenu(self); menu.addAction('Abrir conversa', lambda: self.preview_chat(chat)); menu.addAction('Exportar HTML com imagens', lambda: self.export_chat(chat)); menu.addAction('Abrir pasta do arquivo', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(chat.canonical.parent)))); menu.exec(widget.mapToGlobal(widget.rect().bottomRight()))
+        menu = QMenu(self)
+        menu.addAction('Criar backup desta conversa', lambda: self.backup_ids({chat.id}))
+        menu.addAction('Exportar HTML com imagens', lambda: self.export_chat(chat))
+        menu.addAction('Abrir pasta do arquivo', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(chat.canonical.parent))))
+        menu.exec(widget.mapToGlobal(widget.rect().bottomLeft()))
 
     def export_chat(self, chat):
         preview = Preview(self.catalog, chat, self); preview.export(); preview.deleteLater()
