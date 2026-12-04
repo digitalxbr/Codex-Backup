@@ -183,7 +183,7 @@ QToolTip {background:white;color:#333;border:1px solid #ddd;padding:6px;}
 QFrame#CloudBrowser {background:#f5f8f7;border:1px solid #dbe5e1;border-radius:16px;}
 QFrame#CloudTabStrip {background:#e7eeeb;border-top-left-radius:15px;border-top-right-radius:15px;}
 QTabBar#CloudTabs::tab {background:transparent;color:#536861;border:1px solid transparent;border-bottom:0;
-  border-top-left-radius:9px;border-top-right-radius:9px;padding:8px 6px;font-size:12px;font-weight:600;}
+  border-top-left-radius:9px;border-top-right-radius:9px;min-height:25px;padding:9px 8px;font-size:14px;font-weight:600;}
 QTabBar#CloudTabs::tab:hover {background:#f0f5f3;}
 QTabBar#CloudTabs::tab:selected {background:#ffffff;color:#173c34;border-color:#dce6e2;}
 QFrame#CloudToolbar {background:white;border-bottom:1px solid #dfe8e4;}
@@ -508,22 +508,22 @@ class VaultWindow(QMainWindow):
         strip = QFrame()
         strip.setObjectName('CloudTabStrip')
         tab_row = QHBoxLayout(strip)
-        tab_row.setContentsMargins(13, 8, 13, 0)
+        tab_row.setContentsMargins(0, 6, 0, 0)
         self.cloud_tabs = QTabBar()
         self.cloud_tabs.setObjectName('CloudTabs')
         self.cloud_tabs.setAccessibleName('Abas da página Nuvem')
         self.cloud_tabs.setDocumentMode(True)
         self.cloud_tabs.setDrawBase(False)
-        self.cloud_tabs.setExpanding(False)
+        self.cloud_tabs.setExpanding(True)
         self.cloud_tabs.setMovable(False)
         self.cloud_tabs.setTabsClosable(False)
-        self.cloud_tabs.setIconSize(QSize(16, 16))
-        self.cloud_tabs.setElideMode(Qt.TextElideMode.ElideNone)
+        self.cloud_tabs.setIconSize(QSize(18, 18))
+        self.cloud_tabs.setElideMode(Qt.TextElideMode.ElideRight)
         self.cloud_tabs.setUsesScrollButtons(True)
         for name, symbol, _ in CLOUD_TABS:
-            self.cloud_tabs.addTab(icon(symbol, '#356456', 16), name)
-        tab_row.addWidget(self.cloud_tabs, 0, Qt.AlignmentFlag.AlignBottom)
-        tab_row.addStretch()
+            index = self.cloud_tabs.addTab(icon(symbol, '#356456', 18), name)
+            self.cloud_tabs.setTabToolTip(index, name)
+        tab_row.addWidget(self.cloud_tabs, 1)
         layout.addWidget(strip)
 
         toolbar = QFrame()
