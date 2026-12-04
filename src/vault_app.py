@@ -42,6 +42,7 @@ CLOUD_TABS = (
 
 # Reserve room for a 32 px menu button and the horizontal item padding.
 TABLE_ACTION_COLUMN_WIDTH = 64
+WORKSPACE_WIDTH = 1080
 
 def documents_folder():
     path = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
@@ -156,103 +157,103 @@ def date_text(value):
 
 
 STYLE = '''
-QWidget {font-family: "Segoe UI";font-size: 13px;color:#242424;}
+QWidget {font-family: "Segoe UI";font-size: 13px;color:#24324a;}
 QMainWindow, QDialog {background:#ffffff;}
-QFrame#TitleBar {background:#f3f6f4;border-bottom:1px solid #e1e7e2;}
-QToolButton#TitleTool {color:#355146;background:transparent;border:1px solid transparent;}
-QToolButton#TitleTool:hover {background:#e6ede8;}
-QToolButton#TitleTool:focus {border-color:#82998b;}
-QMenuBar#TitleMenu {background:transparent;color:#3a4a42;spacing:3px;}
+QFrame#TitleBar {background:#f2f5fa;border-bottom:1px solid #dfe6f1;}
+QToolButton#TitleTool {color:#435675;background:transparent;border:1px solid transparent;}
+QToolButton#TitleTool:hover {background:#e4ecf8;}
+QToolButton#TitleTool:focus {border-color:#688bc5;}
+QMenuBar#TitleMenu {background:transparent;color:#35445e;spacing:3px;}
 QMenuBar#TitleMenu::item {background:transparent;border-radius:6px;padding:5px 9px;}
-QMenuBar#TitleMenu::item:selected {background:#e6ede8;color:#243c31;}
+QMenuBar#TitleMenu::item:selected {background:#e4ecf8;color:#234b85;}
 QToolButton[windowControl="true"] {background:transparent;border:0;border-radius:0;}
-QToolButton[windowControl="true"]:hover {background:#e6ede8;}
-QToolButton[windowControl="true"]:focus {border:1px solid #82998b;}
+QToolButton[windowControl="true"]:hover {background:#e4ecf8;}
+QToolButton[windowControl="true"]:focus {border:1px solid #688bc5;}
 QToolButton#CloseWindow:hover {background:#f4dcd8;}
-QFrame#Sidebar {background:#f8f9f8;border-right:1px solid #e6e9e6;}
-QFrame#SidebarDivider {background:#e5e9e5;}
-QFrame#SidebarBackupCard {background:#ffffff;border:1px solid #e2e8e3;border-radius:10px;}
-QLabel#SidebarBackupIcon {background:#edf2ee;border-radius:7px;}
-QLabel#SidebarStorage {font-size:13px;font-weight:650;color:#304039;}
-QLabel#SidebarDetails {font-size:12px;color:#526259;}
-QLabel#SidebarVersion {font-size:11px;color:#627169;padding-left:4px;}
-QLabel#Muted {color:#646e67;font-size:12px;}
-QLabel#PageTitle {font-size:36px;font-weight:650;color:#202521;}
-QLabel#ConversationSummary {font-size:14px;color:#59635d;}
-QLabel#EmptyStateTitle {font-size:18px;font-weight:650;color:#26312a;}
-QLabel#SectionHeading {font-size:16px;font-weight:650;color:#26312a;}
-QLabel#Subtitle {font-size:14px;color:#686868;}
-QFrame#Card {background:white;border:1px solid #e6e6e4;border-radius:13px;}
+QFrame#Sidebar {background:#f7f9fc;border-right:1px solid #e2e8f0;}
+QFrame#SidebarDivider {background:#e1e7f0;}
+QFrame#SidebarBackupCard {background:#ffffff;border:1px solid #dde6f2;border-radius:10px;}
+QLabel#SidebarBackupIcon {background:#e9f0fb;border-radius:7px;}
+QLabel#SidebarStorage {font-size:13px;font-weight:650;color:#283956;}
+QLabel#SidebarDetails {font-size:12px;color:#506079;}
+QLabel#SidebarVersion {font-size:11px;color:#5d6b82;padding-left:4px;}
+QLabel#Muted {color:#59667b;font-size:12px;}
+QLabel#PageTitle {font-size:33px;font-weight:650;color:#18243a;}
+QLabel#ConversationSummary {font-size:14px;color:#4f5f76;}
+QLabel#EmptyStateTitle {font-size:18px;font-weight:650;color:#25354d;}
+QLabel#SectionHeading {font-size:16px;font-weight:650;color:#25354d;}
+QLabel#Subtitle {font-size:14px;color:#526077;}
+QFrame#Card {background:white;border:1px solid #dfe6ef;border-radius:13px;}
 QPushButton#ConversationTitle {text-align:left;background:transparent;border:1px solid transparent;border-radius:4px;padding:0 0 0 1px;font-size:14px;font-weight:600;color:#202020;}
 QPushButton#ConversationTitle:hover {text-decoration:underline;}
 QPushButton#ConversationTitle:focus {border-color:#878787;}
-QTableWidget[workspaceTable="true"] {border:0;border-top:1px solid #e7ebe8;border-radius:0;}
-QTableWidget[workspaceTable="true"] QHeaderView::section {background:#f7f9f7;border-bottom:1px solid #e7ebe8;color:#59635d;font-weight:600;}
+QTableWidget[workspaceTable="true"] {border:0;border-top:1px solid #e3eaf3;border-radius:0;}
+QTableWidget[workspaceTable="true"] QHeaderView::section {background:#f4f7fc;border-bottom:1px solid #e3eaf3;color:#4f5f76;font-weight:600;}
 QTableWidget#RestoreTable QHeaderView::section {padding:8px 10px;}
-QFrame#ConversationViews {background:#f4f6f4;border:1px solid #e2e8e3;border-radius:9px;}
-QFrame#ConversationViews QToolButton:checked {background:#244436;}
+QFrame#ConversationViews {background:#f1f5fb;border:1px solid #dde6f2;border-radius:9px;}
+QFrame#ConversationViews QToolButton:checked {background:#315d9a;}
 QToolButton#ConversationActions, QToolButton#ConversationActions:hover {background:transparent;border:1px solid transparent;}
-QToolButton#ConversationActions:pressed {background:#e6ede8;}
-QToolButton#ConversationActions:focus {border:1px solid #829287;}
+QToolButton#ConversationActions:pressed {background:#e4ecf8;}
+QToolButton#ConversationActions:focus {border:1px solid #6b86b1;}
 QComboBox#ConversationFilter {min-width:108px;padding-right:29px;}
 QComboBox#ConversationFilter::down-arrow {image:none;}
-QPushButton {background:#ffffff;border:1px solid #dededb;border-radius:9px;padding:10px 16px;font-weight:550;min-height:19px;}
-QPushButton:hover {background:#f4f4f2;border-color:#c8c8c5;}
-QPushButton:disabled {color:#a5a5a5;background:#f5f5f4;border-color:#e8e8e6;}
-QPushButton[primary="true"] {background:#191919;color:#ffffff;border-color:#191919;}
-QPushButton[primary="true"]:hover {background:#353535;}
-QPushButton[primary="true"]:disabled {background:#ededeb;color:#898989;border-color:#ededeb;}
-QPushButton[primary="true"]:disabled:hover {background:#ededeb;}
+QPushButton {background:#ffffff;border:1px solid #d9e2ee;border-radius:9px;padding:10px 16px;font-weight:550;min-height:19px;}
+QPushButton:hover {background:#f1f5fb;border-color:#b6c8e2;}
+QPushButton:disabled {color:#a5a5a5;background:#f4f6fa;border-color:#e7ebf1;}
+QPushButton[primary="true"] {background:#203d66;color:#ffffff;border-color:#203d66;}
+QPushButton[primary="true"]:hover {background:#2b507f;}
+QPushButton[primary="true"]:disabled {background:#edf1f7;color:#63728a;border-color:#edf1f7;}
+QPushButton[primary="true"]:disabled:hover {background:#edf1f7;}
 QPushButton#RestoreOptions {padding-right:28px;}
 QPushButton#RestoreOptions::menu-indicator {subcontrol-position:right center;right:11px;}
 QPushButton#Nav {text-align:left;border:1px solid transparent;background:transparent;padding:0 11px;min-height:38px;max-height:38px;
-  border-radius:8px;color:#3c4740;font-size:14px;font-weight:500;}
+  border-radius:8px;color:#384962;font-size:14px;font-weight:500;}
 QPushButton#Nav[compact="true"] {text-align:center;padding:0;}
-QPushButton#Nav:hover {background:#eff2ef;}
-QPushButton#Nav:checked {background:#e8eee9;border-color:#dbe5dd;color:#243a30;font-weight:650;}
-QPushButton#Nav:focus {border-color:#6e8979;}
+QPushButton#Nav:hover {background:#edf2fa;}
+QPushButton#Nav:checked {background:#e5eefc;border-color:#d5e3fa;color:#1f477e;font-weight:650;}
+QPushButton#Nav:focus {border-color:#6689be;}
 QToolButton {background:transparent;border:none;border-radius:7px;padding:5px;}
-QToolButton:hover {background:#eaeae7;}
+QToolButton:hover {background:#eaf0f8;}
 QToolButton:checked {background:#202020;}
-QLineEdit {background:#ffffff;border:1px solid #dededb;border-radius:9px;padding:10px 12px;selection-background-color:#dedede;}
-QLineEdit:focus {border-color:#999995;}
-QComboBox {border:1px solid #dededb;border-radius:8px;background:white;padding:8px 12px;min-width:105px;}
+QLineEdit {background:#ffffff;border:1px solid #d9e2ee;border-radius:9px;padding:10px 12px;selection-background-color:#dae7fc;}
+QLineEdit:focus {border-color:#688bc5;}
+QComboBox {border:1px solid #d9e2ee;border-radius:8px;background:white;padding:8px 12px;min-width:105px;}
 QComboBox::drop-down {border:0;width:20px;}
-QTableWidget {background:white;border:1px solid #e6e6e3;border-radius:12px;gridline-color:#eeeeeb;selection-background-color:#f3f3f0;outline:0;}
-QTableWidget::item {border-bottom:1px solid #efefec;padding:8px 12px;}
-QTableWidget::item:selected {color:#222;background:#f4f4f1;}
-QHeaderView::section {background:#f8f8f6;border:none;border-bottom:1px solid #e7e7e4;padding:13px 12px;text-align:left;color:#676767;font-size:12px;font-weight:500;}
+QTableWidget {background:white;border:1px solid #e0e7ef;border-radius:12px;gridline-color:#edf0f6;selection-background-color:#edf3fd;outline:0;}
+QTableWidget::item {border-bottom:1px solid #edf1f6;padding:8px 12px;}
+QTableWidget::item:selected {color:#222;background:#edf3fd;}
+QHeaderView::section {background:#f5f7fb;border:none;border-bottom:1px solid #e2e8f1;padding:13px 12px;text-align:left;color:#54627b;font-size:12px;font-weight:500;}
 QScrollArea#ConversationGrid, QWidget#ConversationGridViewport, QWidget#ConversationGridContent {background:#ffffff;}
-QProgressBar {background:#e8e8e4;border:0;border-radius:3px;max-height:6px;min-height:6px;}
-QProgressBar::chunk {background:#292929;border-radius:3px;}
+QProgressBar {background:#e8eef7;border:0;border-radius:3px;max-height:6px;min-height:6px;}
+QProgressBar::chunk {background:#3969ac;border-radius:3px;}
 QScrollBar:vertical {width:8px;background:transparent;}
-QScrollBar::handle:vertical {background:#d5d5d0;border-radius:4px;min-height:35px;}
+QScrollBar::handle:vertical {background:#c6d2e4;border-radius:4px;min-height:35px;}
 QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
 QTextBrowser {border:0;background:white;padding:10px;}
 QMenu {background:white;border:1px solid #ddd;border-radius:8px;padding:6px;}
 QMenu::item {padding:9px 24px 9px 13px;}
-QMenu::item:selected {background:#efefed;border-radius:5px;}
-QLabel#Pill {background:#efefeb;border-radius:6px;padding:4px 8px;color:#686864;font-size:11px;}
+QMenu::item:selected {background:#edf3fc;border-radius:5px;}
+QLabel#Pill {background:#eef3fb;border-radius:6px;padding:4px 8px;color:#4b607f;font-size:11px;}
 QFrame#Drop {border:1px dashed #c9c9c3;border-radius:14px;background:#fbfbf9;}
 QLabel#Good {color:#21845b;font-size:12px;}
 QLabel#Bad {color:#ad692c;font-size:12px;}
 QToolTip {background:white;color:#333;border:1px solid #ddd;padding:6px;}
-QFrame#CloudBrowser {background:#f5f8f7;}
-QFrame#CloudTabStrip {background:#e7eeeb;}
-QTabBar#CloudTabs::tab {background:transparent;color:#536861;border:1px solid transparent;border-bottom:0;
+QFrame#CloudBrowser {background:#f6f9fe;}
+QFrame#CloudTabStrip {background:#eaf0fa;}
+QTabBar#CloudTabs::tab {background:transparent;color:#445774;border:1px solid transparent;border-bottom:0;
   border-top-left-radius:9px;border-top-right-radius:9px;min-height:23px;padding:8px;font-size:14px;font-weight:600;}
-QTabBar#CloudTabs::tab:hover {background:#f0f5f3;}
-QTabBar#CloudTabs::tab:selected {background:#ffffff;color:#173c34;border-color:#dce6e2;}
-QFrame#CloudToolbar {background:white;border-bottom:1px solid #dfe8e4;}
-QLineEdit#CloudLocation {background:#f0f5f3;color:#29473e;border:1px solid #dce8e2;border-radius:15px;padding:7px 12px;}
-QLineEdit#CloudLocation:focus {background:#ffffff;border-color:#438674;}
-QLabel#CloudQuiet {color:#546b63;font-size:12px;}
-QFrame#CloudStatus {background:#f7faf8;border-bottom:1px solid #e3ece6;}
+QTabBar#CloudTabs::tab:hover {background:#f0f5fc;}
+QTabBar#CloudTabs::tab:selected {background:#ffffff;color:#234c85;border-color:#d8e4f5;}
+QFrame#CloudToolbar {background:white;border-bottom:1px solid #e1e9f5;}
+QLineEdit#CloudLocation {background:#f0f5fc;color:#324d74;border:1px solid #dae5f6;border-radius:15px;padding:7px 12px;}
+QLineEdit#CloudLocation:focus {background:#ffffff;border-color:#668dc9;}
+QLabel#CloudQuiet {color:#4b607f;font-size:12px;}
+QFrame#CloudStatus {background:#f6f9fe;border-bottom:1px solid #e0e9f7;}
 QPushButton#CloudRetry {padding:4px 10px;min-height:18px;}
-QToolButton#CloudZoom {min-width:44px;padding:4px 12px 4px 6px;color:#355549;}
+QToolButton#CloudZoom {min-width:44px;padding:4px 12px 4px 6px;color:#39557b;}
 QToolButton#CloudZoom::menu-indicator {subcontrol-position:right center;right:1px;}
-QProgressBar#CloudProgress {border:0;background:#e5ece7;border-radius:0;min-height:2px;max-height:2px;}
-QProgressBar#CloudProgress::chunk {background:#46735e;border-radius:0;}
+QProgressBar#CloudProgress {border:0;background:#e5edf9;border-radius:0;min-height:2px;max-height:2px;}
+QProgressBar#CloudProgress::chunk {background:#4e80cc;border-radius:0;}
 '''
 
 
@@ -286,11 +287,11 @@ def draw_conversation_check(painter, rect, state, enabled, focused=False):
     x, y = box.left(), box.top()
     marked = state != Qt.CheckState.Unchecked
     if marked:
-        fill = QColor('#244436' if enabled else '#81938a')
+        fill = QColor('#315d9a' if enabled else '#8b9db7')
         border = fill
     else:
-        fill = QColor('#ffffff' if enabled else '#f5f6f5')
-        border = QColor('#87978e' if enabled else '#d2dad4')
+        fill = QColor('#ffffff' if enabled else '#f4f7fb')
+        border = QColor('#8295b0' if enabled else '#d3deed')
 
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -311,7 +312,7 @@ def draw_conversation_check(painter, rect, state, enabled, focused=False):
             mark.lineTo(x + 12.8, y + 5.4)
             painter.drawPath(mark)
     if focused:
-        painter.setPen(QColor('#567865'))
+        painter.setPen(QColor('#577ab1'))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRoundedRect(box.adjusted(-2, -2, 2, 2), 6, 6)
     painter.restore()
@@ -383,7 +384,7 @@ class ConversationFilter(QComboBox):
     def __init__(self):
         super().__init__()
         self.setObjectName('ConversationFilter')
-        self.indicator = icon('arrow', '#647068', 12).pixmap(12, 12)
+        self.indicator = icon('arrow', '#5d7090', 12).pixmap(12, 12)
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -460,7 +461,7 @@ class Preview(QDialog):
         return path if path.is_file() else None
 
     def document_parts(self, messages, standalone=False):
-        yield '<html><head><meta charset="utf-8"><style>body{font-family:Segoe UI,Arial;font-size:14px;color:#262626;margin:12px 14px}p{margin:6px 0}pre{background:#f2f2ef;white-space:pre-wrap}code{font-family:Consolas;font-size:12px}h4{margin:12px 0 5px}.when{color:#626262}blockquote{color:#555}a{color:#316c57}</style></head><body>'
+        yield '<html><head><meta charset="utf-8"><style>body{font-family:Segoe UI,Arial;font-size:14px;color:#262626;margin:12px 14px}p{margin:6px 0}pre{background:#f2f2ef;white-space:pre-wrap}code{font-family:Consolas;font-size:12px}h4{margin:12px 0 5px}.when{color:#626262}blockquote{color:#555}a{color:#315d9a}</style></head><body>'
         for message in messages:
             who = 'Você' if message.role == 'user' else 'Codex' if message.role == 'assistant' else 'Imagem gerada'
             yield '<h4>' + who + ' <span class="when"> · ' + html.escape(date_text(message.timestamp)) + '</span></h4>'
@@ -594,8 +595,8 @@ class VaultWindow(ChromeWindow):
         shell = QHBoxLayout(workspace); shell.setContentsMargins(0, 0, 0, 0); shell.setSpacing(0)
         shell.addWidget(self.make_sidebar())
         self.body = QVBoxLayout(); shell.addLayout(self.body, 1)
-        self.profile_bar = QWidget()
-        breadcrumb = QHBoxLayout(self.profile_bar); breadcrumb.setContentsMargins(0, 0, 0, 0)
+        self.profile_bar, profile_content = self.centered_workspace()
+        breadcrumb = QHBoxLayout(profile_content); breadcrumb.setContentsMargins(0, 0, 0, 0)
         breadcrumb.addStretch()
         self.source_chip = label('Perfil local', 'Pill'); breadcrumb.addWidget(self.source_chip)
         self.refresh_button = tool('refresh', 'Atualizar conversas · F5', self.refresh); breadcrumb.addWidget(self.refresh_button)
@@ -607,8 +608,8 @@ class VaultWindow(ChromeWindow):
         self.restore_page = self.make_restore(); self.pages.addWidget(self.restore_page)
         self.history_page = self.make_history(); self.pages.addWidget(self.history_page)
         self.settings_page = self.make_settings(); self.pages.addWidget(self.settings_page)
-        self.activity_footer = QWidget()
-        self.activity_layout = QHBoxLayout(self.activity_footer)
+        self.activity_footer, self.activity_content = self.centered_workspace()
+        self.activity_layout = QHBoxLayout(self.activity_content)
         self.activity = label('Preparando o catálogo…', 'Muted'); self.activity_layout.addWidget(self.activity, 1)
         self.activity_bar = QProgressBar(); self.activity_bar.setFixedWidth(120); self.activity_bar.setRange(0, 0); self.activity_bar.hide(); self.activity_layout.addWidget(self.activity_bar)
         self.body.addWidget(self.activity_footer)
@@ -656,7 +657,7 @@ class VaultWindow(ChromeWindow):
         controls.setSpacing(0)
         minimize = self.window_control('window-min', 'Minimizar', self.showMinimized)
         self.maximize = self.window_control('window-max', 'Maximizar', self.toggle_maximized)
-        self.maximize_icons = {False: self.maximize.icon(), True: icon('window-restore', '#34433a', 15)}
+        self.maximize_icons = {False: self.maximize.icon(), True: icon('window-restore', '#384a64', 15)}
         close = self.window_control('window-close', 'Fechar', self.close)
         close.setObjectName('CloseWindow')
         for control in (minimize, self.maximize, close):
@@ -667,7 +668,7 @@ class VaultWindow(ChromeWindow):
     def window_control(self, symbol, text, callback):
         control = tool(symbol, text, callback)
         control.setProperty('windowControl', True)
-        control.setIcon(icon(symbol, '#34433a', 15))
+        control.setIcon(icon(symbol, '#384a64', 15))
         control.setIconSize(QSize(15, 15))
         control.setFixedSize(46, 39)
         control.setAccessibleName(text)
@@ -710,7 +711,7 @@ class VaultWindow(ChromeWindow):
                 self.side_layout.addWidget(divider)
                 self.side_layout.addSpacing(6)
             item = button('  ' + title)
-            item.setIcon(icon(symbol, '#44554c', 18))
+            item.setIcon(icon(symbol, '#455975', 18))
             item.setIconSize(QSize(18, 18))
             item.setObjectName('Nav')
             item.setCheckable(True)
@@ -732,7 +733,7 @@ class VaultWindow(ChromeWindow):
         mark = label('', 'SidebarBackupIcon')
         mark.setFixedSize(29, 29)
         mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        mark.setPixmap(icon('layers', '#49675a', 16).pixmap(16, 16))
+        mark.setPixmap(icon('layers', '#48658f', 16).pixmap(16, 16))
         card_row.addWidget(mark)
         storage_text = QVBoxLayout()
         storage_text.setSpacing(3)
@@ -757,7 +758,7 @@ class VaultWindow(ChromeWindow):
         heading.addWidget(self.backup_button, 0, Qt.AlignmentFlag.AlignVCenter); layout.addLayout(heading)
         toolbar = QHBoxLayout(); toolbar.setSpacing(10)
         self.search = QLineEdit(); self.search.setPlaceholderText('Buscar conversas'); self.search.setAccessibleName('Buscar conversas')
-        self.search.setClearButtonEnabled(True); self.search.addAction(icon('search', '#667169', 17), QLineEdit.ActionPosition.LeadingPosition)
+        self.search.setClearButtonEnabled(True); self.search.addAction(icon('search', '#657895', 17), QLineEdit.ActionPosition.LeadingPosition)
         self.search.setMinimumWidth(210); self.search.setMaximumWidth(390)
         self.search.textChanged.connect(self.fill_chats); toolbar.addWidget(self.search, 1)
         self.filter = ConversationFilter(); self.filter.setAccessibleName('Filtrar conversas por situação')
@@ -807,18 +808,21 @@ class VaultWindow(ChromeWindow):
         empty_layout.addStretch(2); self.chat_stack.addWidget(empty)
         return page
 
-    def workspace_layout(self, *, wide=False):
+    def centered_workspace(self):
         page = QWidget()
         outer = QHBoxLayout(page); outer.setContentsMargins(0, 0, 0, 0)
         content = QWidget()
-        if not wide:
-            content.setMaximumWidth(1020)
+        content.setMaximumWidth(WORKSPACE_WIDTH)
         outer.addWidget(content, 1)
-        layout = QVBoxLayout(content); layout.setContentsMargins(0, 14, 0, 0); layout.setSpacing(20)
+        return page, content
+
+    def workspace_layout(self):
+        page, content = self.centered_workspace()
+        layout = QVBoxLayout(content); layout.setContentsMargins(0, 4, 0, 0); layout.setSpacing(18)
         return page, layout
 
-    def page_layout(self, title, subtitle, action=None, *, wide=False):
-        page, layout = self.workspace_layout(wide=wide)
+    def page_layout(self, title, subtitle, action=None):
+        page, layout = self.workspace_layout()
         heading = QHBoxLayout(); copy = QVBoxLayout(); copy.setSpacing(5)
         copy.addWidget(label(title, 'PageTitle'))
         if subtitle:
@@ -879,7 +883,7 @@ class VaultWindow(ChromeWindow):
         self.cloud_tabs.setElideMode(Qt.TextElideMode.ElideRight)
         self.cloud_tabs.setUsesScrollButtons(True)
         for name, symbol, _ in CLOUD_TABS:
-            index = self.cloud_tabs.addTab(icon(symbol, '#356456', 18), name)
+            index = self.cloud_tabs.addTab(icon(symbol, '#446995', 18), name)
             self.cloud_tabs.setTabToolTip(index, name)
         tab_row.addWidget(self.cloud_tabs, 1)
         layout.addWidget(strip)
@@ -1251,8 +1255,9 @@ class VaultWindow(ChromeWindow):
     def update_workspace_layout(self, cloud):
         self.update_sidebar(cloud)
         self.profile_bar.setVisible(not cloud)
-        self.body.setContentsMargins(*(0, 0, 0, 0) if cloud else (28, 20, 28, 16))
-        self.body.setSpacing(0 if cloud else 16)
+        self.body.setContentsMargins(*(0, 0, 0, 0) if cloud else (28, 16, 28, 16))
+        self.body.setSpacing(0 if cloud else 12)
+        self.activity_content.setMaximumWidth(16777215 if cloud else WORKSPACE_WIDTH)
         self.activity_layout.setContentsMargins(*(12, 4, 12, 4) if cloud else (0, 0, 0, 0))
         self.cloud_expand_shortcut.setEnabled(cloud)
         self.update_activity_footer()
@@ -1338,7 +1343,7 @@ class VaultWindow(ChromeWindow):
             wrap = QWidget(); check_layout = QHBoxLayout(wrap); check_layout.setContentsMargins(0, 0, 0, 0)
             check = self.conversation_checkbox(chat)
             check_layout.addWidget(check, 0, Qt.AlignmentFlag.AlignCenter); self.table.setCellWidget(row, 0, wrap)
-            name = QWidget(); name_layout = QVBoxLayout(name); name_layout.setContentsMargins(10, 4, 10, 4); name_layout.setSpacing(1)
+            name = QWidget(); name_layout = QVBoxLayout(name); name_layout.setContentsMargins(0, 4, 10, 4); name_layout.setSpacing(1)
             name_layout.addStretch()
             name_layout.addWidget(ConversationTitle(chat.title, lambda checked=False, c=chat: self.preview_chat(c)))
             details = ['Arquivada'] if chat.archived else []
@@ -1350,7 +1355,7 @@ class VaultWindow(ChromeWindow):
                 name_layout.addWidget(label(' · '.join(details), 'Muted'))
             name_layout.addStretch(); self.table.setCellWidget(row, 1, name)
             for col, text in [(2, str(chat.messages)), (3, date_text(chat.updated)), (4, human_size(chat.size))]:
-                item = QTableWidgetItem(text); item.setForeground(QColor('#666661')); self.table.setItem(row, col, item)
+                item = QTableWidgetItem(text); item.setForeground(QColor('#54647a')); self.table.setItem(row, col, item)
             actions = QWidget(); actions_layout = QHBoxLayout(actions); actions_layout.setContentsMargins(0, 0, 0, 0)
             more = self.conversation_menu_button(chat)
             actions_layout.addWidget(more, 0, Qt.AlignmentFlag.AlignCenter); self.table.setCellWidget(row, 5, actions)
@@ -1537,7 +1542,7 @@ class VaultWindow(ChromeWindow):
             except Exception: count = '—'; created = ''
             filename = ConversationTitle(path.name, lambda checked=False, p=path: self.load_backup(p, preview=True))
             filename.setAccessibleName('Ver conteúdo de ' + path.name); filename.setToolTip(str(path))
-            name_cell = QWidget(); name_layout = QHBoxLayout(name_cell); name_layout.setContentsMargins(10, 0, 8, 0)
+            name_cell = QWidget(); name_layout = QHBoxLayout(name_cell); name_layout.setContentsMargins(0, 0, 8, 0)
             name_layout.addWidget(filename); self.backup_table.setCellWidget(row, 0, name_cell)
             for column, value in enumerate([date_text(created), str(count), human_size(entries[path].st_size)], start=1):
                 self.backup_table.setItem(row, column, QTableWidgetItem(value))
