@@ -1,4 +1,4 @@
-CODEX BACKUP 1.2.9 — CONVERSAS E PROJETOS
+CODEX BACKUP 1.2.10 — CONVERSAS E PROJETOS
 
 Aplicativo independente de backup e leitura de conversas, inspirado na referência visual enviada. Não é um produto oficial da OpenAI.
 
@@ -42,9 +42,7 @@ Relatórios e preparação das pastas: %LOCALAPPDATA%\CodexBackup\project-restor
 Se houver imagens indisponíveis na origem, o pacote informa a falta. Imagens recuperadas de eventos podem ter a resolução do preview disponível.
 
 NUVEM
-A seção Nuvem carrega os sites oficiais de OneDrive, Google Drive e GitHub em abas do Codex Backup. Use o botão de abrir no navegador padrão se o serviço exigir um navegador externo para login. O navegador interno mantém um perfil local separado em %LOCALAPPDATA%\CodexBackup\cloud-browser.
-Para configurar a cópia automática, abra OneDrive na seção Nuvem, clique em Configurar sincronização e depois em Conectar OneDrive. Conclua o login e a configuração no OneDrive do Windows. Selecione sua conta e marque Sincronizar automaticamente os novos backups. O Codex Backup mantém o arquivo local e coloca uma cópia na pasta Codex Backup do OneDrive, que envia assim que estiver conectado e com espaço disponível. Para um .cvault existente, selecione o arquivo e clique em Sincronizar backup.
-Confira o envio pelo ícone do OneDrive perto do relógio ou abra a pasta do OneDrive no Explorador de Arquivos. Em outro PC, conecte a mesma conta para localizar o arquivo sincronizado e escolha-o na tela Restaurar do Codex Backup.
+A seção Nuvem abre diretamente o Google Drive, com o GitHub na aba ao lado. Os dois sites carregam dentro do Codex Backup. Use o botão de abrir no navegador padrão se o serviço exigir um navegador externo para login. O navegador interno mantém um perfil local separado em %LOCALAPPDATA%\CodexBackup\cloud-browser.
 
 ARQUIVOS E DADOS
 Backups padrão: Documentos\Codex Backup (alterável nas configurações).

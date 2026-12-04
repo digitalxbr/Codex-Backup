@@ -12,8 +12,8 @@ import traceback
 import zipfile
 
 import markdown2
-from PySide6.QtCore import Qt, QSize, QRectF, QUrl, QObject, Signal, QRunnable, QThreadPool, QTimer, QStorageInfo, QStandardPaths, QProcess
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap, QPainter, QPen, QLinearGradient, QImageReader, QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtCore import Qt, QSize, QUrl, QObject, Signal, QRunnable, QThreadPool, QTimer, QStorageInfo, QStandardPaths
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap, QPainter, QImageReader, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QToolButton,
@@ -24,12 +24,10 @@ from PySide6.QtWidgets import (
 )
 
 from vault_core import Catalog, VaultEngine, VaultError, app_data, default_home, human_size, normalized_path, now, APP_VERSION
-from vault_onedrive import copy_to_onedrive, onedrive_accounts, onedrive_executable
 from vault_web import CloudView, browser_profile, save_web_download
 
 
 CLOUD_SITES = (
-    ('OneDrive', 'cloud', 'https://onedrive.live.com/'),
     ('Google Drive', 'folder', 'https://drive.google.com/drive/my-drive'),
     ('GitHub', 'layers', 'https://github.com/'),
 )
@@ -179,84 +177,11 @@ QTabBar#CloudTabs::tab {background:transparent;color:#536861;border:1px solid tr
   border-top-left-radius:9px;border-top-right-radius:9px;min-width:115px;padding:8px 14px;margin-right:4px;font-weight:600;}
 QTabBar#CloudTabs::tab:hover {background:#f0f5f3;}
 QTabBar#CloudTabs::tab:selected {background:#ffffff;color:#173c34;border-color:#dce6e2;}
-QLabel#CloudState {color:#36564d;background:#f4faf7;border:1px solid #d7e6df;border-radius:10px;padding:4px 10px;font-size:11px;font-weight:600;}
 QFrame#CloudToolbar {background:white;border-bottom:1px solid #dfe8e4;}
 QFrame#CloudLocation {background:#f0f5f3;border:1px solid #e7efeb;border-radius:13px;}
 QLabel#CloudLocationText {color:#35564d;font-size:12px;}
-QScrollArea#CloudScroll {background:transparent;border:0;}
-QWidget#CloudViewport, QWidget#CloudContent {background:#f5f8f7;}
-QFrame#CloudHero {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0e2927,stop:0.59 #123d38,stop:1 #186055);border-radius:16px;}
-QLabel#CloudHeroTitle {color:#ffffff;font-size:40px;font-weight:740;}
-QLabel#CloudHeroNote {color:#d1e9e3;font-size:15px;}
-QLabel#CloudHeading {color:#182e28;font-size:21px;font-weight:700;}
 QLabel#CloudQuiet {color:#546b63;font-size:12px;}
-QFrame#CloudService {background:#ffffff;border:1px solid #dce7e2;border-radius:13px;}
-QFrame#CloudService[featured="true"] {border-color:#b9d9cf;}
-QLabel#CloudServiceName {color:#182e28;font-size:18px;font-weight:700;}
-QLabel#CloudServiceText {color:#4f655e;font-size:13px;}
-QPushButton#CloudAction {background:#f3f7f5;color:#21483e;border-color:#dce8e2;text-align:left;padding:8px 12px;}
-QPushButton#CloudAction:hover {background:#e5f1ec;border-color:#b3cfc4;}
-QPushButton#CloudAction[primary="true"] {background:#216451;color:#ffffff;border-color:#216451;}
-QPushButton#CloudAction[primary="true"]:hover {background:#184e3f;border-color:#184e3f;}
-QPushButton#CloudAction:focus, QToolButton#CloudExternal:focus {border:2px solid #368b73;}
-QToolButton#CloudExternal {background:#f0f6f3;border:1px solid #dce8e2;}
-QToolButton#CloudExternal:hover {background:#e2f0e9;}
 '''
-
-
-class CloudIllustration(QWidget):
-    def __init__(self):
-        super().__init__()
-        self.setFixedSize(288, 166)
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.symbols = {
-            'cloud': icon('cloud', '#ddfff2', 44),
-            'folder': icon('folder', '#c3e9de', 25),
-            'check': icon('check', '#172f29', 19),
-            'download': icon('download', '#c3e9de', 23),
-        }
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.translate(13, 0)
-        painter.scale(0.88, 0.88)
-        mist = QColor('#72d6b6')
-        mist.setAlpha(31)
-        painter.setPen(QPen(mist, 1))
-        for inset in (0, 23, 46):
-            painter.drawEllipse(QRectF(15 + inset, 15 + inset / 2, 268 - 2 * inset, 168 - inset))
-
-        guides = QPen(QColor('#62a594'), 1.2, Qt.PenStyle.DotLine)
-        painter.setPen(guides)
-        painter.drawLine(52, 67, 97, 67)
-        painter.drawLine(194, 123, 246, 123)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor('#84d4bd'))
-        for x, y in ((24, 132), (213, 53), (264, 75), (75, 151), (213, 167)):
-            painter.drawEllipse(QRectF(x, y, 4, 4))
-
-        tiles = (
-            (26, 37, 52, '#255347', '#173a33', 'folder', 25),
-            (97, 46, 105, '#377d68', '#245145', 'cloud', 44),
-            (224, 101, 49, '#285a4e', '#173a33', 'download', 23),
-            (176, 124, 35, '#d5f9d5', '#a8e7ba', 'check', 19),
-        )
-        for x, y, side, light, dark, symbol, size in tiles:
-            shadow = QRectF(x, y + 5, side, side)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(1, 14, 12, 65))
-            painter.drawRoundedRect(shadow, side / 4, side / 4)
-            face = QRectF(x, y, side, side)
-            gradient = QLinearGradient(face.topLeft(), face.bottomRight())
-            gradient.setColorAt(0, QColor(light))
-            gradient.setColorAt(1, QColor(dark))
-            painter.setBrush(gradient)
-            painter.setPen(QPen(QColor(187, 239, 218, 108), 1))
-            painter.drawRoundedRect(face, side / 4, side / 4)
-            offset = (side - size) // 2
-            painter.drawPixmap(x + offset, y + offset, self.symbols[symbol].pixmap(size, size))
-        painter.end()
 
 
 class Signals(QObject):
@@ -440,18 +365,12 @@ class VaultWindow(QMainWindow):
             self.settings = {}
         self.source = Path(source or self.settings.get('source') or default_home())
         self.backup_dir = Path(self.settings.get('backup_dir') or documents_folder() / 'Codex Backup')
-        self.cloud_extra = None
-        self.cloud_accounts = None
         self.engine = VaultEngine(); self.catalog = None; self.selected = set(); self.visible_chats = []
         self.pool = QThreadPool(); self.pool.setMaxThreadCount(2); self.tasks = []; self.busy = False
         self.history_entries = self.settings.get('history', [])
         self.backups = []; self.current_backup = None; self.restore_manifest = None
         self.project_locations = {}; self.project_plan = None
         self.build_ui()
-        self.update_cloud_accounts()
-        self.cloud_timer = QTimer(self)
-        self.cloud_timer.timeout.connect(self.update_cloud_accounts)
-        self.cloud_timer.start(2500)
         QShortcut(QKeySequence('Ctrl+F'), self, activated=self.search.setFocus)
         QShortcut(QKeySequence('F5'), self, activated=self.refresh)
         QShortcut(QKeySequence('Ctrl+B'), self, activated=self.backup_selected)
@@ -517,10 +436,10 @@ class VaultWindow(QMainWindow):
             image = QLabel(); image.setPixmap(icon(symbol, size=32).pixmap(32, 32)); row.addWidget(image)
             values = QVBoxLayout(); values.setSpacing(1); value = label('—', 'StatValue'); values.addWidget(value); values.addWidget(label(name, 'Muted')); row.addLayout(values, 1)
             self.stat_values.append(value); stats.addWidget(card, 1)
-        drive = QFrame(); drive.setObjectName('Card'); drive_layout = QHBoxLayout(drive); drive_layout.setContentsMargins(15, 16, 15, 16)
-        drive_icon = QLabel(); drive_icon.setPixmap(icon('cloud', '#6d7770', 31).pixmap(31, 31)); drive_layout.addWidget(drive_icon)
-        drive_text = QVBoxLayout(); drive_text.addWidget(label('OneDrive', size=11, bold=True)); self.cloud_badge = label('Configurar', 'Muted'); drive_text.addWidget(self.cloud_badge); drive_layout.addLayout(drive_text)
-        drive_layout.addWidget(tool('arrow', 'Configurar a sincronização na nuvem', lambda: self.navigate(3))); stats.addWidget(drive, 1); layout.addLayout(stats)
+        cloud = QFrame(); cloud.setObjectName('Card'); cloud_layout = QHBoxLayout(cloud); cloud_layout.setContentsMargins(15, 16, 15, 16)
+        cloud_icon = QLabel(); cloud_icon.setPixmap(icon('cloud', '#6d7770', 31).pixmap(31, 31)); cloud_layout.addWidget(cloud_icon)
+        cloud_text = QVBoxLayout(); cloud_text.addWidget(label('Nuvem', size=11, bold=True)); cloud_text.addWidget(label('Google Drive e GitHub', 'Muted')); cloud_layout.addLayout(cloud_text)
+        cloud_layout.addWidget(tool('arrow', 'Abrir Nuvem', lambda: self.navigate(3))); stats.addWidget(cloud, 1); layout.addLayout(stats)
         toolbar = QHBoxLayout(); segment = QFrame(); segment.setObjectName('Segmented'); segments = QHBoxLayout(segment); segments.setContentsMargins(3, 3, 3, 3); segments.setSpacing(1)
         self.tab_chats = button('Conversas', 'chat'); self.tab_chats.setObjectName('Segment'); self.tab_chats.setCheckable(True); self.tab_chats.setChecked(True)
         self.tab_chats.clicked.connect(lambda: self.navigate(1)); segments.addWidget(self.tab_chats)
@@ -549,10 +468,10 @@ class VaultWindow(QMainWindow):
         self.grid_scroll = QScrollArea(); self.grid_scroll.setWidgetResizable(True); self.grid_scroll.setFrameShape(QFrame.Shape.NoFrame); self.grid_scroll.setStyleSheet('QScrollArea{background:white;}')
         self.grid_content = QWidget(); self.grid_layout = QGridLayout(self.grid_content); self.grid_layout.setContentsMargins(0, 0, 0, 0); self.grid_layout.setSpacing(14); self.grid_scroll.setWidget(self.grid_content); self.chat_stack.addWidget(self.grid_scroll)
         footer = QHBoxLayout(); self.selection_label = label('Selecione conversas para criar um backup', size=10); footer.addWidget(self.selection_label, 1)
-        self.drive_button = button('Nuvem', 'cloud', callback=lambda: self.navigate(3))
+        self.cloud_button = button('Nuvem', 'cloud', callback=lambda: self.navigate(3))
         self.backup_button = button('Criar backup', 'layers', callback=self.backup_selected)
         self.restore_button = button('Restaurar backup', 'restore', primary=True, callback=self.choose_restore)
-        footer.addWidget(self.drive_button); footer.addWidget(self.backup_button); footer.addWidget(self.restore_button); layout.addLayout(footer)
+        footer.addWidget(self.cloud_button); footer.addWidget(self.backup_button); footer.addWidget(self.restore_button); layout.addLayout(footer)
         return page
 
     def page_layout(self, title, subtitle):
@@ -587,22 +506,19 @@ class VaultWindow(QMainWindow):
         self.cloud_tabs.setDocumentMode(True)
         self.cloud_tabs.setDrawBase(False)
         self.cloud_tabs.setExpanding(False)
-        self.cloud_tabs.addTab(icon('home', '#356456', 16), 'Página inicial')
         for name, symbol, _ in CLOUD_SITES:
             self.cloud_tabs.addTab(icon(symbol, '#356456', 16), name)
-        self.cloud_status = label('', 'CloudState')
         tab_row.addWidget(self.cloud_tabs, 0, Qt.AlignmentFlag.AlignBottom)
         tab_row.addStretch()
-        tab_row.addWidget(self.cloud_status, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(strip)
 
         toolbar = QFrame()
         toolbar.setObjectName('CloudToolbar')
         toolbar_row = QHBoxLayout(toolbar)
         toolbar_row.setContentsMargins(13, 8, 13, 8)
-        self.cloud_home = tool('left', 'Voltar', self.go_back_in_cloud)
-        self.cloud_home.setAccessibleName('Voltar')
-        toolbar_row.addWidget(self.cloud_home)
+        self.cloud_back = tool('left', 'Voltar', lambda: self.current_cloud_view().back())
+        self.cloud_back.setAccessibleName('Voltar')
+        toolbar_row.addWidget(self.cloud_back)
         self.cloud_forward = tool('arrow', 'Avançar', lambda: self.current_cloud_view().forward())
         self.cloud_reload = tool('refresh', 'Atualizar página', lambda: self.current_cloud_view().reload())
         toolbar_row.addWidget(self.cloud_forward)
@@ -618,8 +534,6 @@ class VaultWindow(QMainWindow):
         self.cloud_location.setTextFormat(Qt.TextFormat.PlainText)
         location_row.addWidget(self.cloud_location, 1)
         toolbar_row.addWidget(location, 1)
-        self.cloud_sync = button('Configurar sincronização', 'settings', callback=self.toggle_cloud_sync)
-        toolbar_row.addWidget(self.cloud_sync)
         self.cloud_external = tool('export', 'Abrir serviço no navegador padrão', self.open_cloud_externally)
         self.cloud_external.setAccessibleName('Abrir serviço no navegador padrão')
         toolbar_row.addWidget(self.cloud_external)
@@ -628,33 +542,28 @@ class VaultWindow(QMainWindow):
         self.cloud_web_note = label('', 'CloudQuiet')
         self.cloud_web_note.setWordWrap(True)
         self.cloud_web_note.setContentsMargins(15, 6, 15, 6)
+        self.cloud_web_note.hide()
         layout.addWidget(self.cloud_web_note)
         self.cloud_sections = QStackedWidget()
-        self.cloud_sections.addWidget(self.make_cloud_overview())
         self.cloud_profile = None
         self.cloud_web_pages = {}
-        for index in range(1, len(CLOUD_SITES) + 1):
+        for index in range(len(CLOUD_SITES)):
             placeholder = QWidget()
             web_layout = QVBoxLayout(placeholder)
             web_layout.setContentsMargins(0, 0, 0, 0)
             self.cloud_sections.addWidget(placeholder)
             self.cloud_web_pages[index] = placeholder
-        self.cloud_sync_page = self.make_onedrive_setup()
-        self.cloud_sections.addWidget(self.cloud_sync_page)
         layout.addWidget(self.cloud_sections, 1)
         self.cloud_tabs.currentChanged.connect(self.show_cloud_section)
-        self.show_cloud_section(0)
         return browser
 
     def show_cloud_section(self, index):
-        if index == 0:
-            self.cloud_sections.setCurrentIndex(0)
-        elif index in self.cloud_web_pages:
+        if index in self.cloud_web_pages:
             placeholder = self.cloud_web_pages[index]
             self.cloud_sections.setCurrentWidget(placeholder)
             if placeholder.layout().count() == 0:
                 view = self.make_cloud_view(placeholder)
-                view.service_url = QUrl(CLOUD_SITES[index - 1][2])
+                view.service_url = QUrl(CLOUD_SITES[index][2])
                 placeholder.layout().addWidget(view)
                 view.load(view.service_url)
         else:
@@ -686,20 +595,13 @@ class VaultWindow(QMainWindow):
 
     def update_cloud_address(self):
         view = self.current_cloud_view()
-        index = self.cloud_tabs.currentIndex()
-        in_settings = self.cloud_sections.currentWidget() is self.cloud_sync_page
-        self.cloud_home.setEnabled(index != 0)
-        self.cloud_forward.setVisible(view is not None)
+        self.cloud_back.setEnabled(bool(view and view.history().canGoBack()))
         self.cloud_forward.setEnabled(bool(view and view.history().canGoForward()))
-        self.cloud_reload.setVisible(view is not None)
-        self.cloud_external.setVisible(view is not None)
-        self.cloud_sync.setVisible(index == 1)
-        self.cloud_sync.setText('Voltar ao site' if in_settings else 'Configurar sincronização')
-        address = 'Codex Backup  /  Nuvem'
+        self.cloud_reload.setEnabled(view is not None)
+        self.cloud_external.setEnabled(view is not None)
+        address = ''
         message = ''
-        if in_settings:
-            address += '  /  Sincronização OneDrive'
-        elif view:
+        if view:
             url = view.url()
             address = url.host() or view.service_url.host()
             if url.host() == 'accounts.google.com':
@@ -710,25 +612,6 @@ class VaultWindow(QMainWindow):
         self.cloud_web_note.setText(message)
         self.cloud_web_note.setVisible(bool(message))
 
-    def go_back_in_cloud(self):
-        view = self.current_cloud_view()
-        if view and view.history().canGoBack():
-            view.back()
-        elif self.cloud_sections.currentWidget() is self.cloud_sync_page:
-            self.show_cloud_section(1)
-        else:
-            self.cloud_tabs.setCurrentIndex(0)
-
-    def toggle_cloud_sync(self):
-        if self.cloud_sections.currentWidget() is self.cloud_sync_page:
-            self.show_cloud_section(1)
-        else:
-            self.cloud_tabs.blockSignals(True)
-            self.cloud_tabs.setCurrentIndex(1)
-            self.cloud_tabs.blockSignals(False)
-            self.cloud_sections.setCurrentWidget(self.cloud_sync_page)
-            self.update_cloud_address()
-
     def open_cloud_externally(self):
         view = self.current_cloud_view()
         if view and not QDesktopServices.openUrl(view.service_url):
@@ -736,7 +619,7 @@ class VaultWindow(QMainWindow):
             self.cloud_web_note.show()
 
     def open_cloud_popup(self, opener, request):
-        if self.cloud_tabs.count() >= len(CLOUD_SITES) + 6:
+        if self.cloud_tabs.count() >= len(CLOUD_SITES) + 5:
             return
         url = request.requestedUrl()
         if not url.isEmpty() and url.scheme() != 'https' and url.toString() != 'about:blank':
@@ -758,159 +641,18 @@ class VaultWindow(QMainWindow):
         request.openIn(view.page())
 
     def rename_cloud_popup(self, view, url):
-        for index in range(len(CLOUD_SITES) + 1, self.cloud_tabs.count()):
+        for index in range(len(CLOUD_SITES), self.cloud_tabs.count()):
             if self.cloud_tabs.tabData(index) is view:
                 self.cloud_tabs.setTabText(index, url.host() or 'Nova aba')
                 return
 
     def close_cloud_popup(self, view):
-        for index in range(len(CLOUD_SITES) + 1, self.cloud_tabs.count()):
+        for index in range(len(CLOUD_SITES), self.cloud_tabs.count()):
             if self.cloud_tabs.tabData(index) is view:
                 self.cloud_tabs.removeTab(index)
                 self.cloud_sections.removeWidget(view)
                 view.deleteLater()
                 return
-
-    def cloud_scroll(self, page):
-        scroll = QScrollArea()
-        scroll.setObjectName('CloudScroll')
-        scroll.viewport().setObjectName('CloudViewport')
-        page.setObjectName('CloudContent')
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setWidget(page)
-        return scroll
-
-    def make_cloud_overview(self):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(20, 18, 20, 18)
-        layout.setSpacing(13)
-
-        hero = QFrame()
-        hero.setObjectName('CloudHero')
-        hero_row = QHBoxLayout(hero)
-        hero_row.setContentsMargins(29, 16, 16, 16)
-        hero_row.setSpacing(7)
-        introduction = QVBoxLayout()
-        introduction.addStretch()
-        name = label('Seus backups na nuvem', 'CloudHeroTitle')
-        name.setWordWrap(True)
-        introduction.addWidget(name)
-        note = label('Abra o site de sua preferência em uma aba do Codex Backup.', 'CloudHeroNote')
-        note.setMaximumWidth(505)
-        note.setWordWrap(True)
-        introduction.addWidget(note)
-        introduction.addStretch()
-        hero_row.addLayout(introduction, 1)
-        hero_row.addWidget(CloudIllustration(), 0, Qt.AlignmentFlag.AlignVCenter)
-        layout.addWidget(hero)
-
-        layout.addWidget(label('Escolha um destino', 'CloudHeading'))
-        cards = QHBoxLayout()
-        cards.setSpacing(12)
-        cards.addWidget(self.make_cloud_service(
-            'OneDrive', 'cloud', '#e0effc', '#22639d',
-            'Cópia automática dos novos backups pela sua conta Microsoft.',
-            'Abrir OneDrive', lambda: self.cloud_tabs.setCurrentIndex(1), has_sync=True), 1)
-        cards.addWidget(self.make_cloud_service(
-            'Google Drive', 'folder', '#e1f2e5', '#2f7453',
-            'Guarde seus arquivos .cvault na sua conta Google.',
-            'Abrir Google Drive', lambda: self.cloud_tabs.setCurrentIndex(2)), 1)
-        cards.addWidget(self.make_cloud_service(
-            'GitHub', 'layers', '#ece9fa', '#60518e',
-            'Versione o código dos seus projetos em repositórios.',
-            'Abrir GitHub', lambda: self.cloud_tabs.setCurrentIndex(3)), 1)
-        layout.addLayout(cards)
-        layout.addStretch()
-        return self.cloud_scroll(page)
-
-    def make_cloud_service(self, name, symbol, background, foreground, description, action, callback, has_sync=False):
-        card = QFrame()
-        card.setObjectName('CloudService')
-        card.setProperty('featured', has_sync)
-        box = QVBoxLayout(card)
-        box.setContentsMargins(16, 16, 16, 16)
-        box.setSpacing(6)
-        top = QHBoxLayout()
-        mark = QLabel()
-        mark.setFixedSize(43, 43)
-        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        mark.setStyleSheet(f'background:{background};border-radius:11px;')
-        mark.setPixmap(icon(symbol, foreground, 25).pixmap(25, 25))
-        top.addWidget(mark)
-        top.addStretch()
-        if has_sync:
-            setup = tool('settings', 'Configurar sincronização do OneDrive', self.toggle_cloud_sync)
-            setup.setObjectName('CloudExternal')
-            setup.setAccessibleName('Configurar sincronização do OneDrive')
-            top.addWidget(setup, 0, Qt.AlignmentFlag.AlignTop)
-        box.addLayout(top)
-        box.addSpacing(3)
-        box.addWidget(label(name, 'CloudServiceName'))
-        details = label(description, 'CloudServiceText')
-        details.setWordWrap(True)
-        box.addWidget(details)
-        box.addStretch()
-        box.addSpacing(4)
-        destination = button(action, 'arrow', has_sync, callback)
-        destination.setObjectName('CloudAction')
-        box.addWidget(destination)
-        return card
-
-    def make_onedrive_setup(self):
-        page, layout = self.page_layout('Sincronização com o OneDrive', 'Conecte sua conta Microsoft para fazer cópias automáticas dos novos backups.')
-        layout.setContentsMargins(20, 20, 20, 20)
-        card = QFrame()
-        card.setObjectName('Card')
-        box = QVBoxLayout(card)
-        box.setContentsMargins(22, 20, 22, 20)
-        box.setSpacing(12)
-        box.addWidget(label('OneDrive', size=12, bold=True))
-        row = QHBoxLayout()
-        self.cloud_account_choice = QComboBox()
-        self.cloud_account_choice.setAccessibleName('Conta do OneDrive para os backups')
-        row.addWidget(self.cloud_account_choice, 1)
-        self.cloud_connect = button('Conectar OneDrive', 'cloud', True, self.open_onedrive)
-        row.addWidget(self.cloud_connect)
-        box.addLayout(row)
-        self.cloud_auto = QCheckBox('Sincronizar automaticamente os novos backups')
-        box.addWidget(self.cloud_auto)
-        self.cloud_destination = label('', 'Subtitle')
-        self.cloud_destination.setWordWrap(True)
-        box.addWidget(self.cloud_destination)
-        self.cloud_open_folder = button('Abrir pasta dos backups no OneDrive', 'folder', callback=self.open_onedrive_backups)
-        box.addWidget(self.cloud_open_folder, 0, Qt.AlignmentFlag.AlignLeft)
-        note = label('A cópia inclui o conteúdo do .cvault, como conversas, imagens e pastas incluídas. O OneDrive mostra o progresso do envio no Explorador de Arquivos.', 'Muted')
-        note.setWordWrap(True)
-        box.addWidget(note)
-        layout.addWidget(card)
-
-        existing = QFrame()
-        existing.setObjectName('Card')
-        box = QVBoxLayout(existing)
-        box.setContentsMargins(22, 20, 22, 20)
-        box.setSpacing(12)
-        box.addWidget(label('Sincronizar um backup já criado', size=12, bold=True))
-        row = QHBoxLayout()
-        self.cloud_backup_choice = QComboBox()
-        self.cloud_backup_choice.setAccessibleName('Backup existente para sincronizar')
-        self.cloud_backup_choice.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.cloud_backup_choice.setMinimumContentsLength(20)
-        row.addWidget(self.cloud_backup_choice, 1)
-        row.addWidget(button('Procurar arquivo', 'folder', callback=self.choose_cloud_backup))
-        self.cloud_send = button('Sincronizar backup', 'cloud', True, self.send_existing_cloud_backup)
-        row.addWidget(self.cloud_send)
-        box.addLayout(row)
-        self.cloud_message = label('', 'Subtitle')
-        self.cloud_message.setWordWrap(True)
-        box.addWidget(self.cloud_message)
-        self.cloud_account_choice.currentIndexChanged.connect(self.update_cloud_controls)
-        self.cloud_backup_choice.currentIndexChanged.connect(self.update_cloud_controls)
-        self.cloud_auto.toggled.connect(self.set_cloud_auto)
-        layout.addWidget(existing)
-        layout.addStretch()
-        return self.cloud_scroll(page)
 
     def make_restore(self):
         page, layout = self.page_layout('Restaurar backup', 'Escolha um backup e confira o destino neste usuário do Windows.')
@@ -1017,7 +759,7 @@ class VaultWindow(QMainWindow):
         form.addSpacing(10); form.addWidget(label('Pasta dos backups', size=11, bold=True)); row = QHBoxLayout(); self.backup_edit = QLineEdit(str(self.backup_dir)); self.backup_edit.setReadOnly(True); row.addWidget(self.backup_edit, 1); row.addWidget(button('Alterar pasta', 'folder', callback=self.choose_backup_dir)); form.addLayout(row)
         form.addSpacing(10); note = label('O backup das conversas não inclui credenciais de login. Para levar os arquivos de trabalho, marque Incluir também as pastas dos projetos ao criar o backup.', 'Muted'); note.setWordWrap(True); form.addWidget(note)
         layout.addWidget(card)
-        about = QFrame(); about.setObjectName('Card'); al = QVBoxLayout(about); al.setContentsMargins(25, 22, 25, 22); al.addWidget(label('Codex Backup ' + APP_VERSION, size=12, bold=True)); description = label('Aplicativo independente para preservar e conferir conversas locais do Codex. A sincronização dos backups pelo OneDrive é opcional.', 'Subtitle'); description.setWordWrap(True); al.addWidget(description); al.addWidget(button('Abrir relatórios locais', 'folder', callback=lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(app_data())))), 0, Qt.AlignmentFlag.AlignLeft); layout.addWidget(about); layout.addStretch(); return page
+        about = QFrame(); about.setObjectName('Card'); al = QVBoxLayout(about); al.setContentsMargins(25, 22, 25, 22); al.addWidget(label('Codex Backup ' + APP_VERSION, size=12, bold=True)); description = label('Aplicativo independente para preservar e conferir conversas locais do Codex.', 'Subtitle'); description.setWordWrap(True); al.addWidget(description); al.addWidget(button('Abrir relatórios locais', 'folder', callback=lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(app_data())))), 0, Qt.AlignmentFlag.AlignLeft); layout.addWidget(about); layout.addStretch(); return page
 
     def style_table(self, table):
         table.verticalHeader().hide(); table.setShowGrid(False); table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1026,30 +768,24 @@ class VaultWindow(QMainWindow):
         for i, item in enumerate(self.nav): item.setChecked(i == index)
         self.breadcrumb.setText(['Dashboard', 'Conversas', 'Backup', 'Nuvem', 'Restaurar', 'Histórico', 'Configurações'][index])
         self.pages.setCurrentIndex([0, 0, 1, 2, 3, 4, 5][index])
-        if index in (2, 3): self.fill_backups()
-        if index == 3:
-            self.cloud_tabs.setCurrentIndex(0)
-            self.update_cloud_accounts()
+        if index == 2: self.fill_backups()
+        if index == 3: self.show_cloud_section(self.cloud_tabs.currentIndex())
         if index == 5: self.fill_history()
 
-    def work(self, function, done, description, failed=None):
+    def work(self, function, done, description):
         if self.busy:
             return
         self.busy = True; self.activity.setText(description); self.activity_bar.show()
-        self.refresh_button.setEnabled(False); self.backup_button.setEnabled(False); self.drive_button.setEnabled(False); self.apply_button.setEnabled(False)
-        self.update_cloud_controls()
+        self.refresh_button.setEnabled(False); self.backup_button.setEnabled(False); self.cloud_button.setEnabled(False); self.apply_button.setEnabled(False)
         task = Task(function); self.tasks.append(task)
         def finish(result):
-            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.backup_button.setEnabled(True); self.drive_button.setEnabled(True)
-            self.tasks.remove(task); self.activity.setText('Tudo pronto'); self.update_cloud_controls()
+            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.backup_button.setEnabled(True); self.cloud_button.setEnabled(True)
+            self.tasks.remove(task); self.activity.setText('Tudo pronto')
             done(result)
         def fail(message):
-            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.backup_button.setEnabled(True); self.drive_button.setEnabled(True)
-            self.tasks.remove(task); self.activity.setText('Operação interrompida · confira o aviso'); self.update_cloud_controls()
-            if failed:
-                failed(message)
-            else:
-                QMessageBox.warning(self, 'Codex Backup', message)
+            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.backup_button.setEnabled(True); self.cloud_button.setEnabled(True)
+            self.tasks.remove(task); self.activity.setText('Operação interrompida · confira o aviso')
+            QMessageBox.warning(self, 'Codex Backup', message)
         task.signals.done.connect(finish); task.signals.error.connect(fail); task.signals.progress.connect(self.activity.setText); self.pool.start(task)
 
     def refresh(self):
@@ -1162,10 +898,6 @@ class VaultWindow(QMainWindow):
             self.settings.setdefault('external_backups', []).append(path); self.save_settings(); self.fill_backups()
             note = '\n\n%s pastas de projetos · %s arquivos de trabalho incluídos.' % (len(manifest.get('projects', [])), sum(len(p['files']) for p in manifest.get('projects', [])))
             note += '\n\n%s referências de imagem estavam indisponíveis na origem e não puderam ser incluídas.' % missing if missing else ''
-            account = self.settings.get('cloud_auto_account')
-            if account:
-                self.transfer_to_onedrive(Path(path), account)
-                note += '\n\nA cópia para o OneDrive pode ser acompanhada em Histórico.'
             QMessageBox.information(self, 'Backup criado · anexos incompletos' if missing else 'Backup criado e conferido', '%s conversas preservadas, com suas continuações e %s referências de imagem.\n\n%s' % (len(manifest['chats']), len(manifest['media']), path) + note)
         self.work(lambda progress: self.engine.create_backup(self.catalog, ids, path, progress, project_folders=project_folders), saved, 'Preparando backup completo…')
 
@@ -1190,7 +922,6 @@ class VaultWindow(QMainWindow):
         storage = QStorageInfo(str(self.backup_dir if self.backup_dir.exists() else Path.home()))
         self.storage_progress.setRange(0, 100); self.storage_progress.setValue(int(100 * (storage.bytesTotal() - storage.bytesAvailable()) / max(1, storage.bytesTotal())))
         self.storage_progress.setToolTip('Uso do disco local: %s disponíveis' % human_size(storage.bytesAvailable()))
-        self.fill_cloud_backups()
 
     def verify_backup(self, path):
         def done(manifest):
@@ -1401,142 +1132,6 @@ class VaultWindow(QMainWindow):
     def choose_backup_dir(self):
         path = QFileDialog.getExistingDirectory(self, 'Escolher onde guardar os backups', str(self.backup_dir))
         if path: self.backup_dir = Path(path); self.backup_edit.setText(path); self.save_settings(); self.fill_backups()
-
-    def update_cloud_accounts(self):
-        accounts = onedrive_accounts()
-        if accounts == self.cloud_accounts:
-            return
-        previous = self.cloud_account_choice.currentData() or self.settings.get('cloud_auto_account')
-        self.cloud_accounts = accounts
-        self.cloud_account_choice.blockSignals(True)
-        self.cloud_account_choice.clear()
-        self.cloud_account_choice.addItem('Escolha a conta' if accounts else 'Nenhuma conta conectada')
-        for account in accounts:
-            self.cloud_account_choice.addItem(account.name, account.key)
-        index = self.cloud_account_choice.findData(previous) if previous else (1 if len(accounts) == 1 else 0)
-        self.cloud_account_choice.setCurrentIndex(max(0, index))
-        self.cloud_account_choice.blockSignals(False)
-        self.update_cloud_controls()
-
-    def update_cloud_controls(self):
-        key = self.cloud_account_choice.currentData()
-        account = next((a for a in self.cloud_accounts or [] if a.key == key), None)
-        configured = self.settings.get('cloud_auto_account')
-        automatic_account = next((a for a in self.cloud_accounts or [] if a.key == configured), None)
-        self.cloud_badge.setText('Cópia automática ativa' if automatic_account else 'Conta indisponível' if configured else 'Configurar')
-        if automatic_account:
-            status = 'Sincronização ativa'
-        elif configured:
-            status = 'Conta do OneDrive indisponível'
-        elif self.cloud_accounts:
-            status = 'OneDrive conectado'
-        else:
-            status = 'OneDrive desconectado'
-        self.cloud_status.setText(status)
-        self.cloud_account_choice.setEnabled(bool(self.cloud_accounts) and not self.busy)
-        self.cloud_connect.setText('Abrir OneDrive' if self.cloud_accounts else 'Conectar OneDrive')
-        self.cloud_connect.setEnabled(not self.busy)
-        self.cloud_auto.blockSignals(True)
-        self.cloud_auto.setEnabled(not self.busy and bool(account or configured))
-        self.cloud_auto.setChecked(bool(configured) and (key == configured or not account))
-        self.cloud_auto.blockSignals(False)
-        self.cloud_open_folder.setEnabled(bool(account and account.folder.is_dir()))
-        self.cloud_send.setEnabled(bool(account and self.cloud_backup_choice.currentData()) and not self.busy)
-        if account:
-            destination = f'Pasta de destino no Windows\n{account.folder}'
-            if automatic_account and automatic_account != account:
-                destination += f'\nCópia automática ativa para {automatic_account.name}.'
-        elif automatic_account:
-            destination = f'Cópia automática ativa para {automatic_account.name}.'
-        elif configured:
-            destination = 'A conta da cópia automática está indisponível. Reconecte essa conta ou escolha outra.'
-        elif self.cloud_accounts:
-            destination = 'Escolha a conta que receberá os backups.'
-        else:
-            destination = 'Entre com sua conta Microsoft no OneDrive e conclua a configuração da pasta.'
-        self.cloud_destination.setText(destination)
-
-    def set_cloud_auto(self, enabled):
-        key = self.cloud_account_choice.currentData()
-        if enabled and key:
-            self.settings['cloud_auto_account'] = key
-        else:
-            self.settings.pop('cloud_auto_account', None)
-        self.save_settings()
-        self.update_cloud_controls()
-
-    def open_onedrive(self):
-        executable = onedrive_executable()
-        if not executable:
-            QDesktopServices.openUrl(QUrl('https://www.microsoft.com/pt-br/microsoft-365/onedrive/download'))
-            self.cloud_message.setText('Instale o OneDrive e entre na sua conta Microsoft.')
-            return
-        started, _ = QProcess.startDetached(str(executable), [])
-        if started:
-            self.cloud_message.setText('Se o OneDrive já estiver aberto, confira o ícone de nuvem perto do relógio do Windows.')
-        else:
-            self.cloud_message.setText('O Windows não conseguiu abrir o OneDrive. Tente abrir pelo menu Iniciar.')
-
-    def open_onedrive_backups(self):
-        key = self.cloud_account_choice.currentData()
-        account = next((a for a in onedrive_accounts() if a.key == key), None)
-        if account and account.folder.is_dir():
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(account.folder)))
-
-    def fill_cloud_backups(self, selected=None):
-        paths = list(self.backups)
-        if self.cloud_extra and self.cloud_extra.is_file() and self.cloud_extra not in paths:
-            paths.append(self.cloud_extra)
-        choices = self.cloud_backup_choice
-        previous = str(selected) if selected else choices.currentData()
-        choices.blockSignals(True)
-        choices.clear()
-        choices.addItem('Selecione um backup' if paths else 'Nenhum backup na lista')
-        for path in paths:
-            choices.addItem(path.name, str(path))
-            choices.setItemData(choices.count() - 1, str(path), Qt.ItemDataRole.ToolTipRole)
-        choices.setCurrentIndex(max(0, choices.findData(previous)) if previous else 0)
-        choices.blockSignals(False)
-        self.update_cloud_controls()
-
-    def choose_cloud_backup(self):
-        path, _ = QFileDialog.getOpenFileName(self, 'Selecionar backup para sincronizar', str(self.backup_dir), 'Backup Codex Backup (*.cvault)')
-        if path:
-            self.cloud_extra = Path(path)
-            self.fill_cloud_backups(self.cloud_extra)
-
-    def send_existing_cloud_backup(self):
-        selected = self.cloud_backup_choice.currentData()
-        key = self.cloud_account_choice.currentData()
-        if selected and key:
-            self.transfer_to_onedrive(Path(selected), key)
-
-    def transfer_to_onedrive(self, path, account_key):
-        if self.busy:
-            return
-        self.cloud_message.setText(f'Preparando a cópia de {path.name}…')
-        pending_restore = self.apply_button.isEnabled()
-        restore_target = self.restore_target.text()
-
-        def restore_controls():
-            if pending_restore and self.restore_target.text() == restore_target:
-                self.apply_button.setEnabled(True)
-
-        def copied(target):
-            restore_controls()
-            self.add_history('OneDrive', target.name, 'Na pasta de sincronização')
-            message = f'{target.name} está na pasta do OneDrive. Confira o envio no ícone de nuvem perto do relógio do Windows.'
-            self.cloud_message.setText(message)
-            self.activity.setText('Backup na pasta de sincronização do OneDrive')
-            self.update_cloud_controls()
-
-        def copy_failed(message):
-            restore_controls()
-            self.add_history('OneDrive', path.name, 'Falha ao copiar')
-            self.cloud_message.setText(f'{message}\nConfira o arquivo local e tente novamente em Nuvem.')
-            self.activity.setText('OneDrive · falha ao copiar. Confira a aba Nuvem.')
-
-        self.work(lambda progress: copy_to_onedrive(path, account_key), copied, 'Copiando backup para a pasta do OneDrive…', copy_failed)
 
     def open_backup_folder(self):
         self.backup_dir.mkdir(parents=True, exist_ok=True); QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.backup_dir)))
