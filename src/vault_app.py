@@ -85,7 +85,6 @@ ICONS = {
     'window-max': '<rect x="5" y="5" width="14" height="14" rx="1"/>',
     'window-restore': '<path d="M9 6V4h11v11h-2"/><rect x="4" y="8" width="12" height="12" rx="1"/>',
     'window-close': '<path d="m6 6 12 12M18 6 6 18"/>',
-    'vault': '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M12 7v3m0 4v3M7 12h3m4 0h3"/>',
 }
 
 
@@ -554,7 +553,7 @@ class VaultWindow(ChromeWindow):
         super().__init__()
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint |
                             Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
-        self.setWindowTitle('Codex Backup'); self.setWindowIcon(icon('vault', size=64))
+        self.setWindowTitle('Codex Backup')
         self.resize(1370, 910); self.setMinimumSize(1060, 720)
         self.settings_file = app_data() / 'settings.json'
         try:
@@ -1916,6 +1915,8 @@ def main():
         for filename in ('segoeui.ttf', 'seguisb.ttf', 'segoeuib.ttf'):
             QFontDatabase.addApplicationFont(str(Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / filename))
     app.setApplicationName('Codex Backup'); app.setOrganizationName('CodexBackup')
+    asset_root = Path(sys._MEIPASS) if getattr(sys, 'frozen', False) else Path(__file__).resolve().parents[1]
+    app.setWindowIcon(QIcon(str(asset_root / 'assets' / 'vault.ico')))
     app.setStyle('Fusion'); app.setStyleSheet(STYLE); app.setFont(QFont('Segoe UI', 10))
     source = None
     if '--source' in sys.argv:
