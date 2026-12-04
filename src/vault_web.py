@@ -101,7 +101,7 @@ def browser_profile(root, parent):
     return profile
 
 
-def save_web_download(download, window, status):
+def save_web_download(download, window, report_status):
     downloads = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
     name = Path(download.suggestedFileName()).name or 'download'
     initial = str(Path(downloads or Path.home()) / name)
@@ -115,12 +115,12 @@ def save_web_download(download, window, status):
     def state_changed(state):
         states = QWebEngineDownloadRequest.DownloadState
         if state == states.DownloadCompleted:
-            status.setText(f'Arquivo baixado · {target.name}')
+            report_status(f'Arquivo baixado · {target.name}', False)
         elif state == states.DownloadInterrupted:
-            status.setText(f'Falha ao baixar {target.name} · {download.interruptReasonString()}')
+            report_status(f'Falha ao baixar {target.name} · {download.interruptReasonString()}', False)
         elif state == states.DownloadCancelled:
-            status.setText(f'Download cancelado · {target.name}')
+            report_status(f'Download cancelado · {target.name}', False)
 
     download.stateChanged.connect(state_changed)
-    status.setText(f'Baixando {target.name}…')
+    report_status(f'Baixando {target.name}…', True)
     download.accept()

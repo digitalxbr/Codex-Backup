@@ -1,4 +1,4 @@
-CODEX BACKUP 1.2.21 — CONVERSAS E PROJETOS
+CODEX BACKUP 1.2.22 — CONVERSAS E PROJETOS
 
 Aplicativo independente de backup e leitura de conversas, inspirado na referência visual enviada. Não é um produto oficial da OpenAI.
 
@@ -43,6 +43,8 @@ Se houver imagens indisponíveis na origem, o pacote informa a falta. Imagens re
 
 NUVEM
 A seção Nuvem abre no Google Drive e oferece abas fixas para GitHub, pCloud, Internxt, Proton Drive, iCloud Drive, MEGA e Icedrive. Cada site carrega no primeiro acesso e a sua página fica aberta ao alternar entre as abas. A barra mostra o endereço e o progresso, permite ajustar o zoom da aba e oferece um botão para interromper carregamentos demorados. Se uma página falhar, use Tentar novamente. Links HTTPS que pedem uma nova aba abrem na aba de origem quando clicados. Use o botão de abrir no navegador padrão se um serviço exigir outro navegador para login. O navegador interno mantém um perfil local separado em %LOCALAPPDATA%\CodexBackup\cloud-browser.
+
+Na Nuvem, a navegação lateral ocupa uma faixa estreita. Use Expandir navegador ou F11 para ocultar essa faixa e ocupar toda a largura da janela. Use o mesmo botão ou atalho para trazer a navegação de volta.
 
 ARQUIVOS E DADOS
 Backups padrão: Documentos\Codex Backup (alterável nas configurações).

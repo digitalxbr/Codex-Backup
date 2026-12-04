@@ -72,6 +72,8 @@ ICONS = {
     'plus': '<path d="M12 4v16M4 12h16"/>',
     'image': '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-6 4 4 3-3 5 5"/>',
     'export': '<path d="M13 3h8v8m0-8L10 14M9 4H3v17h17v-6"/>',
+    'expand': '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>',
+    'contract': '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
     'vault': '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M12 7v3m0 4v3M7 12h3m4 0h3"/>',
 }
 
@@ -161,6 +163,7 @@ QPushButton[primary="true"]:disabled:hover {background:#ededeb;}
 QPushButton#RestoreOptions {padding-right:28px;}
 QPushButton#RestoreOptions::menu-indicator {subcontrol-position:right center;right:11px;}
 QPushButton#Nav {text-align:left;border:0;background:transparent;padding:12px 15px;border-radius:9px;font-size:14px;font-weight:500;}
+QPushButton#Nav[compact="true"] {text-align:center;padding:12px 0;}
 QPushButton#Nav:checked {background:#e5eee8;color:#233d2e;font-weight:650;}
 QPushButton#Nav:hover {background:#efefec;}
 QToolButton {background:transparent;border:none;border-radius:7px;padding:5px;}
@@ -190,10 +193,10 @@ QFrame#Drop {border:1px dashed #c9c9c3;border-radius:14px;background:#fbfbf9;}
 QLabel#Good {color:#21845b;font-size:12px;}
 QLabel#Bad {color:#ad692c;font-size:12px;}
 QToolTip {background:white;color:#333;border:1px solid #ddd;padding:6px;}
-QFrame#CloudBrowser {background:#f5f8f7;border:1px solid #dbe5e1;border-radius:16px;}
-QFrame#CloudTabStrip {background:#e7eeeb;border-top-left-radius:15px;border-top-right-radius:15px;}
+QFrame#CloudBrowser {background:#f5f8f7;}
+QFrame#CloudTabStrip {background:#e7eeeb;}
 QTabBar#CloudTabs::tab {background:transparent;color:#536861;border:1px solid transparent;border-bottom:0;
-  border-top-left-radius:9px;border-top-right-radius:9px;min-height:25px;padding:9px 8px;font-size:14px;font-weight:600;}
+  border-top-left-radius:9px;border-top-right-radius:9px;min-height:23px;padding:8px;font-size:14px;font-weight:600;}
 QTabBar#CloudTabs::tab:hover {background:#f0f5f3;}
 QTabBar#CloudTabs::tab:selected {background:#ffffff;color:#173c34;border-color:#dce6e2;}
 QFrame#CloudToolbar {background:white;border-bottom:1px solid #dfe8e4;}
@@ -474,6 +477,7 @@ class VaultWindow(QMainWindow):
         self.history_entries = self.settings.get('history', [])
         self.backups = []; self.current_backup = None; self.restore_manifest = None
         self.project_locations = {}; self.project_plan = None
+        self.cloud_expanded = False
         self.build_ui()
         QShortcut(QKeySequence('Ctrl+F'), self, activated=self.focus_conversation_search)
         QShortcut(QKeySequence('F5'), self, activated=self.refresh)
@@ -492,37 +496,48 @@ class VaultWindow(QMainWindow):
     def build_ui(self):
         central = QWidget(); self.setCentralWidget(central)
         shell = QHBoxLayout(central); shell.setContentsMargins(0, 0, 0, 0); shell.setSpacing(0)
-        sidebar = QFrame(); sidebar.setObjectName('Sidebar'); sidebar.setFixedWidth(228)
-        side = QVBoxLayout(sidebar); side.setContentsMargins(18, 25, 18, 18); side.setSpacing(7)
+        self.sidebar = QFrame(); self.sidebar.setObjectName('Sidebar'); self.sidebar.setFixedWidth(228)
+        self.side_layout = QVBoxLayout(self.sidebar); self.side_layout.setContentsMargins(18, 25, 18, 18); self.side_layout.setSpacing(7)
         brand = QHBoxLayout(); logo = QLabel(); logo.setPixmap(icon('vault', size=27).pixmap(27, 27)); brand.addWidget(logo)
-        brand.addWidget(label('Codex Backup', 'Brand'), 1); side.addLayout(brand); side.addSpacing(30)
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.brand_name = label('Codex Backup', 'Brand')
+        brand.addWidget(self.brand_name, 1); self.side_layout.addLayout(brand); self.side_layout.addSpacing(30)
         self.nav = {}
         sections = [('Conversas', 'chat'), ('Backups', 'layers'), ('Nuvem', 'cloud'), ('Restaurar', 'restore'), ('Histórico', 'history'), ('Configurações', 'settings')]
         for index, (title, symbol) in enumerate(sections, start=1):
             item = QPushButton('  ' + title); item.setObjectName('Nav'); item.setIcon(icon(symbol, size=21)); item.setIconSize(QSize(21, 21)); item.setCheckable(True)
+            item.setAccessibleName(title)
+            item.setToolTip(title)
             item.setCursor(Qt.CursorShape.PointingHandCursor); item.clicked.connect(lambda checked=False, i=index: self.navigate(i))
-            side.addWidget(item); self.nav[index] = item
-        side.addStretch()
-        side.addWidget(label('Backups locais', 'SidebarStorage'))
-        self.storage_label = label('Nenhum backup salvo', 'Muted'); side.addWidget(self.storage_label)
-        side.addSpacing(10)
-        side.addWidget(label('Versão ' + APP_VERSION, 'Muted')); shell.addWidget(sidebar)
-        body = QVBoxLayout(); body.setContentsMargins(28, 20, 28, 16); body.setSpacing(16); shell.addLayout(body, 1)
-        breadcrumb = QHBoxLayout()
+            self.side_layout.addWidget(item); self.nav[index] = item
+        self.side_layout.addStretch()
+        self.sidebar_info = QWidget()
+        info = QVBoxLayout(self.sidebar_info); info.setContentsMargins(0, 0, 0, 0); info.setSpacing(7)
+        info.addWidget(label('Backups locais', 'SidebarStorage'))
+        self.storage_label = label('Nenhum backup salvo', 'Muted'); info.addWidget(self.storage_label)
+        info.addSpacing(10)
+        info.addWidget(label('Versão ' + APP_VERSION, 'Muted')); self.side_layout.addWidget(self.sidebar_info)
+        shell.addWidget(self.sidebar)
+        self.body = QVBoxLayout(); shell.addLayout(self.body, 1)
+        self.profile_bar = QWidget()
+        breadcrumb = QHBoxLayout(self.profile_bar); breadcrumb.setContentsMargins(0, 0, 0, 0)
         breadcrumb.addStretch()
         self.source_chip = label('Perfil local', 'Pill'); breadcrumb.addWidget(self.source_chip)
         self.refresh_button = tool('refresh', 'Atualizar conversas · F5', self.refresh); breadcrumb.addWidget(self.refresh_button)
-        body.addLayout(breadcrumb)
-        self.pages = QStackedWidget(); body.addWidget(self.pages, 1)
+        self.body.addWidget(self.profile_bar)
+        self.pages = QStackedWidget(); self.body.addWidget(self.pages, 1)
         self.dashboard = self.make_dashboard(); self.pages.addWidget(self.dashboard)
         self.backup_page = self.make_backups(); self.pages.addWidget(self.backup_page)
         self.cloud_page = self.make_cloud(); self.pages.addWidget(self.cloud_page)
         self.restore_page = self.make_restore(); self.pages.addWidget(self.restore_page)
         self.history_page = self.make_history(); self.pages.addWidget(self.history_page)
         self.settings_page = self.make_settings(); self.pages.addWidget(self.settings_page)
-        status = QHBoxLayout(); self.activity = label('Preparando o catálogo…', 'Muted'); status.addWidget(self.activity, 1)
-        self.activity_bar = QProgressBar(); self.activity_bar.setFixedWidth(120); self.activity_bar.setRange(0, 0); self.activity_bar.hide(); status.addWidget(self.activity_bar)
-        body.addLayout(status)
+        self.activity_footer = QWidget()
+        self.activity_layout = QHBoxLayout(self.activity_footer)
+        self.activity = label('Preparando o catálogo…', 'Muted'); self.activity_layout.addWidget(self.activity, 1)
+        self.activity_bar = QProgressBar(); self.activity_bar.setFixedWidth(120); self.activity_bar.setRange(0, 0); self.activity_bar.hide(); self.activity_layout.addWidget(self.activity_bar)
+        self.body.addWidget(self.activity_footer)
+        self.cloud_expand_shortcut = QShortcut(QKeySequence('F11'), self, activated=self.toggle_cloud_expanded)
         self.navigate(1)
 
     def make_dashboard(self):
@@ -618,11 +633,11 @@ class VaultWindow(QMainWindow):
         return page
 
     def make_cloud(self):
-        page, workspace = self.page_layout('Nuvem', '', wide=True)
         browser = QFrame()
         browser.setObjectName('CloudBrowser')
+        browser.setAccessibleName('Navegador da Nuvem')
         layout = QVBoxLayout(browser)
-        layout.setContentsMargins(1, 1, 1, 1)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
         strip = QFrame()
@@ -649,7 +664,7 @@ class VaultWindow(QMainWindow):
         toolbar = QFrame()
         toolbar.setObjectName('CloudToolbar')
         toolbar_row = QHBoxLayout(toolbar)
-        toolbar_row.setContentsMargins(13, 8, 13, 8)
+        toolbar_row.setContentsMargins(12, 5, 12, 5)
         self.cloud_back = tool('left', 'Voltar', lambda: self.current_cloud_view().back())
         self.cloud_back.setAccessibleName('Voltar')
         toolbar_row.addWidget(self.cloud_back)
@@ -674,6 +689,10 @@ class VaultWindow(QMainWindow):
         self.cloud_external = tool('export', 'Abrir serviço no navegador padrão', self.open_cloud_externally)
         self.cloud_external.setAccessibleName('Abrir serviço no navegador padrão')
         toolbar_row.addWidget(self.cloud_external)
+        self.cloud_expand = tool('expand', 'Expandir navegador (F11)', self.toggle_cloud_expanded)
+        self.cloud_expand.setAccessibleName('Expandir navegador')
+        self.cloud_expand_icons = {False: self.cloud_expand.icon(), True: icon('contract', size=19)}
+        toolbar_row.addWidget(self.cloud_expand)
         layout.addWidget(toolbar)
 
         self.cloud_progress = QProgressBar(); self.cloud_progress.setObjectName('CloudProgress')
@@ -697,8 +716,31 @@ class VaultWindow(QMainWindow):
             self.cloud_sections.addWidget(placeholder)
         layout.addWidget(self.cloud_sections, 1)
         self.cloud_tabs.currentChanged.connect(self.show_cloud_section)
-        workspace.addWidget(browser, 1)
-        return page
+        self.cloud_download_note = label('', 'CloudQuiet')
+        self.cloud_download_note.setMargin(8)
+        self.cloud_download_note.setWordWrap(True)
+        self.cloud_download_note.hide()
+        layout.addWidget(self.cloud_download_note)
+        self.cloud_download_timer = QTimer(self.cloud_download_note)
+        self.cloud_download_timer.setSingleShot(True)
+        self.cloud_download_timer.timeout.connect(self.cloud_download_note.hide)
+        return browser
+
+    def show_cloud_download(self, text, active):
+        self.cloud_download_timer.stop()
+        self.cloud_download_note.setText(text)
+        self.cloud_download_note.show()
+        if not active:
+            self.cloud_download_timer.start(9000)
+
+    def toggle_cloud_expanded(self):
+        if self.pages.currentWidget() is self.cloud_page:
+            self.cloud_expanded = not self.cloud_expanded
+            action = 'Recolher navegador' if self.cloud_expanded else 'Expandir navegador'
+            self.cloud_expand.setIcon(self.cloud_expand_icons[self.cloud_expanded])
+            self.cloud_expand.setAccessibleName(action)
+            self.cloud_expand.setToolTip(f'{action} (F11)')
+            self.sidebar.setVisible(not self.cloud_expanded)
 
     def show_cloud_section(self, index):
         self.cloud_sections.setCurrentIndex(index)
@@ -712,7 +754,7 @@ class VaultWindow(QMainWindow):
     def make_cloud_view(self, parent, service_url):
         if self.cloud_profile is None:
             self.cloud_profile = browser_profile(app_data() / 'cloud-browser', self)
-            self.cloud_profile.downloadRequested.connect(lambda request: save_web_download(request, self, self.activity))
+            self.cloud_profile.downloadRequested.connect(lambda request: save_web_download(request, self, self.show_cloud_download))
         view = CloudView(self.cloud_profile, service_url, parent)
         view.navigation_changed.connect(lambda: self.update_cloud_address() if view is self.current_cloud_view() else None)
         view.page().newWindowRequested.connect(lambda request: self.open_cloud_popup(view, request))
@@ -922,22 +964,48 @@ class VaultWindow(QMainWindow):
     def navigate(self, index):
         for i, item in self.nav.items(): item.setChecked(i == index)
         self.pages.setCurrentIndex(index - 1)
+        self.update_workspace_layout(index == 3)
         if index == 2: self.fill_backups()
         if index == 3: self.show_cloud_section(self.cloud_tabs.currentIndex())
         if index == 5: self.fill_history()
+
+    def update_workspace_layout(self, cloud):
+        self.sidebar.setVisible(not (cloud and self.cloud_expanded))
+        self.sidebar.setFixedWidth(72 if cloud else 228)
+        self.side_layout.setContentsMargins(*(10, 18, 10, 16) if cloud else (18, 25, 18, 18))
+        self.brand_name.setVisible(not cloud)
+        self.sidebar_info.setVisible(not cloud)
+        for item in self.nav.values():
+            if bool(item.property('compact')) != cloud:
+                item.setProperty('compact', cloud)
+                item.setText('' if cloud else '  ' + item.accessibleName())
+                item.style().unpolish(item)
+                item.style().polish(item)
+        self.profile_bar.setVisible(not cloud)
+        self.body.setContentsMargins(*(0, 0, 0, 0) if cloud else (28, 20, 28, 16))
+        self.body.setSpacing(0 if cloud else 16)
+        self.activity_layout.setContentsMargins(*(12, 4, 12, 4) if cloud else (0, 0, 0, 0))
+        self.cloud_expand_shortcut.setEnabled(cloud)
+        self.update_activity_footer()
+
+    def update_activity_footer(self):
+        self.activity_footer.setVisible(self.busy or self.pages.currentWidget() is not self.cloud_page)
 
     def work(self, function, done, description):
         if self.busy:
             return
         self.busy = True; self.activity.setText(description); self.activity_bar.show()
+        self.update_activity_footer()
         self.refresh_button.setEnabled(False); self.backup_button.setEnabled(False)
         task = Task(function); self.tasks.append(task)
         def finish(result):
             self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.selection_changed()
+            self.update_activity_footer()
             self.tasks.remove(task); self.activity.setText('Tudo pronto')
             done(result)
         def fail(message):
             self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.selection_changed()
+            self.update_activity_footer()
             self.tasks.remove(task); self.activity.setText('Operação interrompida · confira o aviso')
             QMessageBox.warning(self, 'Codex Backup', message)
         task.signals.done.connect(finish); task.signals.error.connect(fail); task.signals.progress.connect(self.activity.setText); self.pool.start(task)
