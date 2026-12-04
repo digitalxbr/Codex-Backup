@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable
 
-APP_VERSION = '1.2.24'
+APP_VERSION = '1.2.25'
 FORMAT = 'codex-vault/1'
 UUID_RE = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', re.I)
 HISTORY_TABLES = ('thread_turns', 'thread_items', 'thread_realtime_items', 'thread_history_projection_state')

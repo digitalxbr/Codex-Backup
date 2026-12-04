@@ -13,19 +13,20 @@ import traceback
 import zipfile
 
 import markdown2
-from PySide6.QtCore import Qt, QSize, QUrl, QObject, Signal, QSignalBlocker, QRunnable, QThreadPool, QTimer, QStandardPaths
+from PySide6.QtCore import Qt, QEvent, QSize, QUrl, QObject, Signal, QSignalBlocker, QRunnable, QThreadPool, QTimer, QStandardPaths
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap, QPainter, QImage, QImageReader, QDesktopServices, QKeySequence, QShortcut, QTextDocument
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton, QToolButton, QButtonGroup,
+    QApplication, QWidget, QFrame, QLabel, QPushButton, QToolButton, QButtonGroup,
     QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget, QLineEdit, QTableWidget,
     QTableWidgetItem, QHeaderView, QAbstractItemView, QCheckBox, QFileDialog,
     QMessageBox, QDialog, QTextBrowser, QProgressBar, QComboBox, QScrollArea,
-    QMenu, QSizePolicy, QStyle, QStyleOptionButton, QSplitter, QListWidget, QTabBar, QSpinBox,
+    QMenu, QMenuBar, QSizePolicy, QStyle, QStyleOptionButton, QSplitter, QListWidget, QTabBar, QSpinBox,
 )
 
 from vault_core import Catalog, VaultEngine, VaultError, app_data, default_home, human_size, normalized_path, now, APP_VERSION
 from vault_web import CloudView, browser_profile, save_web_download
+from vault_window import ChromeWindow
 
 
 CLOUD_TABS = (
@@ -74,6 +75,12 @@ ICONS = {
     'export': '<path d="M13 3h8v8m0-8L10 14M9 4H3v17h17v-6"/>',
     'expand': '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>',
     'contract': '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
+    'sidebar': '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
+    'sidebar-compact': '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 4v16"/>',
+    'window-min': '<path d="M5 12h14"/>',
+    'window-max': '<rect x="5" y="5" width="14" height="14" rx="1"/>',
+    'window-restore': '<path d="M9 6V4h11v11h-2"/><rect x="4" y="8" width="12" height="12" rx="1"/>',
+    'window-close': '<path d="m6 6 12 12M18 6 6 18"/>',
     'vault': '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M12 7v3m0 4v3M7 12h3m4 0h3"/>',
 }
 
@@ -133,6 +140,17 @@ def date_text(value):
 STYLE = '''
 QWidget {font-family: "Segoe UI";font-size: 13px;color:#242424;}
 QMainWindow, QDialog {background:#ffffff;}
+QFrame#TitleBar {background:#f3f6f4;border-bottom:1px solid #e1e7e2;}
+QToolButton#TitleTool {color:#355146;background:transparent;border:1px solid transparent;}
+QToolButton#TitleTool:hover {background:#e6ede8;}
+QToolButton#TitleTool:focus {border-color:#82998b;}
+QMenuBar#TitleMenu {background:transparent;color:#3a4a42;spacing:3px;}
+QMenuBar#TitleMenu::item {background:transparent;border-radius:6px;padding:5px 9px;}
+QMenuBar#TitleMenu::item:selected {background:#e6ede8;color:#243c31;}
+QToolButton[windowControl="true"] {background:transparent;border:0;border-radius:0;}
+QToolButton[windowControl="true"]:hover {background:#e6ede8;}
+QToolButton[windowControl="true"]:focus {border:1px solid #82998b;}
+QToolButton#CloseWindow:hover {background:#f4dcd8;}
 QFrame#Sidebar {background:#f8f9f8;border-right:1px solid #e6e9e6;}
 QFrame#SidebarDivider {background:#e5e9e5;}
 QFrame#SidebarInfo {border-top:1px solid #e5e9e5;}
@@ -465,9 +483,11 @@ class BackupOptions(QDialog):
         return [self.folders.item(i).text() for i in range(self.folders.count())]
 
 
-class VaultWindow(QMainWindow):
+class VaultWindow(ChromeWindow):
     def __init__(self, source=None):
         super().__init__()
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint |
+                            Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.setWindowTitle('Codex Backup'); self.setWindowIcon(icon('vault', size=64))
         self.resize(1370, 910); self.setMinimumSize(1060, 720)
         self.settings_file = app_data() / 'settings.json'
@@ -483,11 +503,11 @@ class VaultWindow(QMainWindow):
         self.backups = []; self.current_backup = None; self.restore_manifest = None
         self.project_locations = {}; self.project_plan = None
         self.cloud_expanded = False
+        self.sidebar_collapsed = False
+        self.cloud_sidebar_collapsed = True
+        self.page_history = []
+        self.page_history_position = -1
         self.build_ui()
-        QShortcut(QKeySequence('Ctrl+F'), self, activated=self.focus_conversation_search)
-        QShortcut(QKeySequence('F5'), self, activated=self.refresh)
-        QShortcut(QKeySequence('Ctrl+B'), self, activated=self.backup_selected)
-        QShortcut(QKeySequence('Ctrl+O'), self, activated=self.choose_restore)
         QTimer.singleShot(100, self.refresh)
 
     def save_settings(self):
@@ -500,7 +520,11 @@ class VaultWindow(QMainWindow):
 
     def build_ui(self):
         central = QWidget(); self.setCentralWidget(central)
-        shell = QHBoxLayout(central); shell.setContentsMargins(0, 0, 0, 0); shell.setSpacing(0)
+        frame = QVBoxLayout(central); frame.setContentsMargins(0, 0, 0, 0); frame.setSpacing(0)
+        frame.addWidget(self.make_title_bar())
+        workspace = QWidget()
+        frame.addWidget(workspace, 1)
+        shell = QHBoxLayout(workspace); shell.setContentsMargins(0, 0, 0, 0); shell.setSpacing(0)
         shell.addWidget(self.make_sidebar())
         self.body = QVBoxLayout(); shell.addLayout(self.body, 1)
         self.profile_bar = QWidget()
@@ -523,6 +547,82 @@ class VaultWindow(QMainWindow):
         self.body.addWidget(self.activity_footer)
         self.cloud_expand_shortcut = QShortcut(QKeySequence('F11'), self, activated=self.toggle_cloud_expanded)
         self.navigate(1)
+
+    def make_title_bar(self):
+        bar = QFrame()
+        bar.setObjectName('TitleBar')
+        bar.setFixedHeight(40)
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(8, 0, 0, 1)
+        row.setSpacing(3)
+        self.sidebar_toggle = tool('sidebar', 'Recolher barra lateral', self.toggle_sidebar)
+        self.title_back = tool('left', 'Voltar à seção anterior', lambda: self.move_section_history(-1))
+        self.title_forward = tool('arrow', 'Avançar para a próxima seção', lambda: self.move_section_history(1))
+        self.sidebar_icons = {False: self.sidebar_toggle.icon(), True: icon('sidebar-compact', size=19)}
+        for control in (self.sidebar_toggle, self.title_back, self.title_forward):
+            control.setObjectName('TitleTool')
+            control.setAccessibleName(control.toolTip())
+            row.addWidget(control)
+        row.addSpacing(5)
+
+        menus = QMenuBar(bar)
+        menus.setObjectName('TitleMenu')
+        menus.setNativeMenuBar(False)
+        file_menu = menus.addMenu('&Arquivo')
+        file_menu.addAction('Criar backup', QKeySequence('Ctrl+B'), self.backup_selected)
+        file_menu.addAction('Abrir backup para restaurar…', QKeySequence('Ctrl+O'), self.choose_restore)
+        file_menu.addAction('Abrir pasta de backups', self.open_backup_folder)
+        file_menu.addSeparator()
+        file_menu.addAction('Sair', self.close)
+        edit_menu = menus.addMenu('&Editar')
+        edit_menu.addAction('Buscar conversas', QKeySequence('Ctrl+F'), self.focus_conversation_search)
+        view_menu = menus.addMenu('E&xibir')
+        self.sidebar_action = view_menu.addAction('Recolher barra lateral', QKeySequence('Ctrl+Shift+L'), self.toggle_sidebar)
+        view_menu.addAction('Atualizar conversas', QKeySequence('F5'), self.refresh)
+        help_menu = menus.addMenu('A&juda')
+        help_menu.addAction('Sobre o Codex Backup', self.show_about)
+        row.addWidget(menus, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.title_drag = QWidget()
+        row.addWidget(self.title_drag, 1)
+
+        controls = QHBoxLayout()
+        controls.setSpacing(0)
+        minimize = self.window_control('window-min', 'Minimizar', self.showMinimized)
+        self.maximize = self.window_control('window-max', 'Maximizar', self.toggle_maximized)
+        self.maximize_icons = {False: self.maximize.icon(), True: icon('window-restore', '#34433a', 15)}
+        close = self.window_control('window-close', 'Fechar', self.close)
+        close.setObjectName('CloseWindow')
+        for control in (minimize, self.maximize, close):
+            controls.addWidget(control)
+        row.addLayout(controls)
+        return bar
+
+    def window_control(self, symbol, text, callback):
+        control = tool(symbol, text, callback)
+        control.setProperty('windowControl', True)
+        control.setIcon(icon(symbol, '#34433a', 15))
+        control.setIconSize(QSize(15, 15))
+        control.setFixedSize(46, 39)
+        control.setAccessibleName(text)
+        return control
+
+    def toggle_maximized(self):
+        if self.isMaximized():
+            self.showNormal()
+        else:
+            self.showMaximized()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, 'maximize'):
+            maximized = self.isMaximized()
+            action = 'Restaurar tamanho da janela' if maximized else 'Maximizar'
+            self.maximize.setIcon(self.maximize_icons[maximized])
+            self.maximize.setToolTip(action)
+            self.maximize.setAccessibleName(action)
+
+    def show_about(self):
+        QMessageBox.about(self, 'Sobre o Codex Backup', f'Codex Backup {APP_VERSION}\n\nBackups de conversas e projetos do Codex.')
 
     def make_sidebar(self):
         self.sidebar = QFrame()
@@ -771,7 +871,7 @@ class VaultWindow(QMainWindow):
             self.cloud_expand.setIcon(self.cloud_expand_icons[self.cloud_expanded])
             self.cloud_expand.setAccessibleName(action)
             self.cloud_expand.setToolTip(f'{action} (F11)')
-            self.sidebar.setVisible(not self.cloud_expanded)
+            self.update_sidebar(cloud=True)
 
     def show_cloud_section(self, index):
         self.cloud_sections.setCurrentIndex(index)
@@ -992,7 +1092,13 @@ class VaultWindow(QMainWindow):
         self.search.setFocus()
         self.search.selectAll()
 
-    def navigate(self, index):
+    def navigate(self, index, *, record=True):
+        if record and (self.page_history_position < 0 or self.page_history[self.page_history_position] != index):
+            del self.page_history[self.page_history_position + 1:]
+            self.page_history.append(index)
+            self.page_history_position = len(self.page_history) - 1
+        self.title_back.setEnabled(self.page_history_position > 0)
+        self.title_forward.setEnabled(self.page_history_position < len(self.page_history) - 1)
         self.nav.button(index).setChecked(True)
         self.pages.setCurrentIndex(index - 1)
         self.update_workspace_layout(index == 3)
@@ -1000,17 +1106,46 @@ class VaultWindow(QMainWindow):
         if index == 3: self.show_cloud_section(self.cloud_tabs.currentIndex())
         if index == 5: self.fill_history()
 
-    def update_workspace_layout(self, cloud):
-        self.sidebar.setVisible(not (cloud and self.cloud_expanded))
-        self.sidebar.setFixedWidth(72 if cloud else 216)
-        self.side_layout.setContentsMargins(*(10, 14, 10, 16) if cloud else (12, 18, 12, 16))
-        self.sidebar_info.setVisible(not cloud)
+    def move_section_history(self, offset):
+        position = self.page_history_position + offset
+        if 0 <= position < len(self.page_history):
+            self.page_history_position = position
+            self.navigate(self.page_history[position], record=False)
+
+    def toggle_sidebar(self):
+        cloud = self.pages.currentWidget() is self.cloud_page
+        if cloud and self.cloud_expanded:
+            self.toggle_cloud_expanded()
+            return
+        if cloud:
+            self.cloud_sidebar_collapsed = not self.cloud_sidebar_collapsed
+        else:
+            self.sidebar_collapsed = not self.sidebar_collapsed
+        self.update_sidebar(cloud)
+
+    def update_sidebar(self, cloud):
+        hidden = cloud and self.cloud_expanded
+        compact = self.cloud_sidebar_collapsed if cloud else self.sidebar_collapsed
+        self.sidebar.setVisible(not hidden)
+        self.sidebar.setFixedWidth(72 if compact else 216)
+        self.side_layout.setContentsMargins(*(10, 14, 10, 16) if compact else (12, 18, 12, 16))
+        self.sidebar_info.setVisible(not compact)
         for item in self.nav.buttons():
-            if bool(item.property('compact')) != cloud:
-                item.setProperty('compact', cloud)
-                item.setText('' if cloud else '  ' + item.accessibleName())
+            if bool(item.property('compact')) != compact:
+                item.setProperty('compact', compact)
+                item.setText('' if compact else '  ' + item.accessibleName())
                 item.style().unpolish(item)
                 item.style().polish(item)
+        action = 'Expandir barra lateral' if compact else 'Recolher barra lateral'
+        if hidden:
+            action = 'Mostrar barra lateral'
+        self.sidebar_toggle.setIcon(self.sidebar_icons[compact or hidden])
+        self.sidebar_toggle.setToolTip(action)
+        self.sidebar_toggle.setAccessibleName(action)
+        self.sidebar_action.setText(action)
+
+    def update_workspace_layout(self, cloud):
+        self.update_sidebar(cloud)
         self.profile_bar.setVisible(not cloud)
         self.body.setContentsMargins(*(0, 0, 0, 0) if cloud else (28, 20, 28, 16))
         self.body.setSpacing(0 if cloud else 16)
