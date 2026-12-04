@@ -191,7 +191,7 @@ QTableWidget[workspaceTable="true"] {border:0;border-top:1px solid #e3eaf3;borde
 QTableWidget[workspaceTable="true"] QHeaderView::section {background:#f4f7fc;border-bottom:1px solid #e3eaf3;color:#4f5f76;font-weight:600;}
 QTableWidget#RestoreTable QHeaderView::section {padding:8px 10px;}
 QFrame#ConversationViews {background:#f1f5fb;border:1px solid #dde6f2;border-radius:9px;}
-QFrame#ConversationViews QToolButton:checked {background:#315d9a;}
+QFrame#ConversationViews QToolButton:checked {background:#0169cc;}
 QToolButton#ConversationActions, QToolButton#ConversationActions:hover {background:transparent;border:1px solid transparent;}
 QToolButton#ConversationActions:pressed {background:#e4ecf8;}
 QToolButton#ConversationActions:focus {border:1px solid #6b86b1;}
@@ -200,8 +200,8 @@ QComboBox#ConversationFilter::down-arrow {image:none;}
 QPushButton {background:#ffffff;border:1px solid #d9e2ee;border-radius:9px;padding:10px 16px;font-weight:550;min-height:19px;}
 QPushButton:hover {background:#f1f5fb;border-color:#b6c8e2;}
 QPushButton:disabled {color:#a5a5a5;background:#f4f6fa;border-color:#e7ebf1;}
-QPushButton[primary="true"] {background:#203d66;color:#ffffff;border-color:#203d66;}
-QPushButton[primary="true"]:hover {background:#2b507f;}
+QPushButton[primary="true"] {background:#0169cc;color:#ffffff;border-color:#0169cc;}
+QPushButton[primary="true"]:hover {background:#0058ad;border-color:#0058ad;}
 QPushButton[primary="true"]:disabled {background:#edf1f7;color:#63728a;border-color:#edf1f7;}
 QPushButton[primary="true"]:disabled:hover {background:#edf1f7;}
 QPushButton#RestoreOptions {padding-right:28px;}
@@ -210,7 +210,7 @@ QPushButton#Nav {text-align:left;border:1px solid transparent;background:transpa
   border-radius:8px;color:#384962;font-size:14px;font-weight:500;}
 QPushButton#Nav[compact="true"] {text-align:center;padding:0;}
 QPushButton#Nav:hover {background:#edf2fa;}
-QPushButton#Nav:checked {background:#e5eefc;border-color:#d5e3fa;color:#1f477e;font-weight:650;}
+QPushButton#Nav:checked {background:#e9f3ff;border-color:#cfe4fb;color:#0169cc;font-weight:650;}
 QPushButton#Nav:focus {border-color:#6689be;}
 QToolButton {background:transparent;border:none;border-radius:7px;padding:5px;}
 QToolButton:hover {background:#eaf0f8;}
@@ -243,17 +243,18 @@ QFrame#CloudTabStrip {background:#eaf0fa;}
 QTabBar#CloudTabs::tab {background:transparent;color:#445774;border:1px solid transparent;border-bottom:0;
   border-top-left-radius:9px;border-top-right-radius:9px;min-height:23px;padding:8px;font-size:14px;font-weight:600;}
 QTabBar#CloudTabs::tab:hover {background:#f0f5fc;}
-QTabBar#CloudTabs::tab:selected {background:#ffffff;color:#234c85;border-color:#d8e4f5;}
+QTabBar#CloudTabs::tab:selected {background:#ffffff;color:#0169cc;border-color:#d8e4f5;}
 QFrame#CloudToolbar {background:white;border-bottom:1px solid #e1e9f5;}
 QLineEdit#CloudLocation {background:#f0f5fc;color:#324d74;border:1px solid #dae5f6;border-radius:15px;padding:7px 12px;}
 QLineEdit#CloudLocation:focus {background:#ffffff;border-color:#668dc9;}
 QLabel#CloudQuiet {color:#4b607f;font-size:12px;}
 QFrame#CloudStatus {background:#f6f9fe;border-bottom:1px solid #e0e9f7;}
+QLabel#CloudSurfaceCover {background:#f8fbff;color:#4b607f;font-size:14px;}
 QPushButton#CloudRetry {padding:4px 10px;min-height:18px;}
 QToolButton#CloudZoom {min-width:44px;padding:4px 12px 4px 6px;color:#39557b;}
 QToolButton#CloudZoom::menu-indicator {subcontrol-position:right center;right:1px;}
 QProgressBar#CloudProgress {border:0;background:#e5edf9;border-radius:0;min-height:2px;max-height:2px;}
-QProgressBar#CloudProgress::chunk {background:#4e80cc;border-radius:0;}
+QProgressBar#CloudProgress::chunk {background:#0169cc;border-radius:0;}
 '''
 
 
@@ -287,7 +288,7 @@ def draw_conversation_check(painter, rect, state, enabled, focused=False):
     x, y = box.left(), box.top()
     marked = state != Qt.CheckState.Unchecked
     if marked:
-        fill = QColor('#315d9a' if enabled else '#8b9db7')
+        fill = QColor('#0169cc' if enabled else '#8b9db7')
         border = fill
     else:
         fill = QColor('#ffffff' if enabled else '#f4f7fb')
@@ -935,6 +936,9 @@ class VaultWindow(ChromeWindow):
         self.cloud_retry.setObjectName('CloudRetry'); status_row.addWidget(self.cloud_retry)
         self.cloud_status.hide(); layout.addWidget(self.cloud_status)
         self.cloud_sections = QStackedWidget()
+        # Keep WebEngine's compositor in a child window so first use does not recreate the app window.
+        self.cloud_sections.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors)
+        self.cloud_sections.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
         self.cloud_profile = None
         self.cloud_start_error = ''
         for _ in CLOUD_TABS:
@@ -972,17 +976,23 @@ class VaultWindow(ChromeWindow):
 
     def show_cloud_section(self, index):
         self.cloud_sections.setCurrentIndex(index)
-        page = self.cloud_sections.currentWidget()
+        view = self.ensure_cloud_view(index)
+        if view is not None:
+            view.start_service()
+        self.update_cloud_address()
+
+    def ensure_cloud_view(self, index):
+        page = self.cloud_sections.widget(index)
         self.cloud_start_error = ''
-        if page.layout().count() == 0:
+        view = page.findChild(CloudView)
+        if view is None:
             try:
                 view = self.make_cloud_view(page, QUrl(CLOUD_TABS[index][2]))
             except OSError:
                 self.cloud_start_error = 'Não foi possível abrir o perfil local do navegador. Tente novamente ou abra o serviço no navegador padrão.'
             else:
                 page.layout().addWidget(view)
-                view.load(view.service_url)
-        self.update_cloud_address()
+        return view
 
     def make_cloud_view(self, parent, service_url):
         if self.cloud_profile is None:

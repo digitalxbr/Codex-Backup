@@ -1,7 +1,8 @@
 from pathlib import Path
 
-from PySide6.QtCore import QLockFile, QStandardPaths, QTimer, QUrl, Signal
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtCore import QLockFile, QStandardPaths, QTimer, Qt, QUrl, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QFileDialog, QLabel
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineLoadingInfo, QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
@@ -17,11 +18,16 @@ class CloudView(QWebEngineView):
     def __init__(self, profile, service_url, parent=None):
         super().__init__(parent)
         self.service_url = QUrl(service_url)
-        self.state = 'ready'
+        self.state = 'idle'
         self.progress = 0
         self.requested_stop = False
         self.display_url = QUrl(self.service_url)
-        self.setPage(CloudPage(profile, self))
+        page = CloudPage(profile, self)
+        page.setBackgroundColor(QColor('#f8fbff'))
+        self.setPage(page)
+        self.surface_cover = QLabel('Carregando página…', self)
+        self.surface_cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.surface_cover.setObjectName('CloudSurfaceCover')
         settings = self.settings()
         settings.setAttribute(QWebEngineSettings.WebAttribute.NavigateOnDropEnabled, False)
         settings.setUnknownUrlSchemePolicy(QWebEngineSettings.UnknownUrlSchemePolicy.DisallowUnknownUrlSchemes)
@@ -34,6 +40,18 @@ class CloudView(QWebEngineView):
         self.urlChanged.connect(self.on_url_changed)
         self.renderProcessTerminated.connect(self.on_renderer_terminated)
 
+    def start_service(self):
+        if self.state == 'idle':
+            self.load(self.service_url)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.surface_cover.setGeometry(self.rect())
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.surface_cover.raise_()
+
     def on_url_changed(self, url):
         if url.scheme() == 'https' and url.host():
             self.display_url = QUrl(url)
@@ -43,13 +61,15 @@ class CloudView(QWebEngineView):
         status = QWebEngineLoadingInfo.LoadStatus
         event = info.status()
         if event == status.LoadStartedStatus:
+            self.surface_cover.setText('Carregando página…')
+            self.surface_cover.raise_()
             self.state = 'loading'
             self.progress = 0
             self.requested_stop = False
             self.slow_timer.start()
         else:
             self.slow_timer.stop()
-            if self.state in ('crashed', 'failed') and event == status.LoadStoppedStatus:
+            if self.state == 'crashed' or (self.state == 'failed' and event == status.LoadStoppedStatus):
                 return
             if event == status.LoadFailedStatus and not self.requested_stop:
                 failed_url = info.url()
@@ -61,6 +81,7 @@ class CloudView(QWebEngineView):
             else:
                 self.state = 'ready'
             self.requested_stop = False
+            self.surface_cover.hide()
         self.navigation_changed.emit()
 
     def on_progress(self, value):
@@ -75,6 +96,9 @@ class CloudView(QWebEngineView):
     def on_renderer_terminated(self, *_):
         self.slow_timer.stop()
         self.state = 'crashed'
+        self.surface_cover.setText('Página indisponível')
+        self.surface_cover.show()
+        self.surface_cover.raise_()
         self.navigation_changed.emit()
 
     def stop_loading(self):
