@@ -13,7 +13,7 @@ import traceback
 import zipfile
 
 import markdown2
-from PySide6.QtCore import Qt, QSize, QUrl, QObject, Signal, QRunnable, QThreadPool, QTimer, QStorageInfo, QStandardPaths
+from PySide6.QtCore import Qt, QSize, QUrl, QObject, Signal, QSignalBlocker, QRunnable, QThreadPool, QTimer, QStandardPaths
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPixmap, QPainter, QImage, QImageReader, QDesktopServices, QKeySequence, QShortcut, QTextDocument
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -130,19 +130,26 @@ def date_text(value):
 STYLE = '''
 QWidget {font-family: "Segoe UI";font-size: 13px;color:#242424;}
 QMainWindow, QDialog {background:#ffffff;}
-QFrame#Sidebar {background:#f7f7f6;border-right:1px solid #e6e6e4;}
+QFrame#Sidebar {background:#f7f8f7;border-right:1px solid #e8ebe8;}
 QLabel#Brand {font-size:18px;font-weight:650;}
 QLabel#Muted {color:#858585;font-size:12px;}
 QLabel#PageTitle {font-size:26px;font-weight:650;letter-spacing:-0.5px;}
-QLabel#ConversationHeading {font-size:32px;font-weight:650;color:#222222;}
-QLabel#ConversationSummary {font-size:13px;color:#656565;}
+QLabel#ConversationHeading {font-size:36px;font-weight:650;color:#202521;}
+QLabel#ConversationSummary {font-size:14px;color:#59635d;}
+QLabel#ConversationEmptyTitle {font-size:18px;font-weight:650;color:#26312a;}
+QLabel#SidebarStorage {font-size:12px;font-weight:600;color:#38463d;}
 QLabel#Subtitle {font-size:14px;color:#686868;}
 QFrame#Card {background:white;border:1px solid #e6e6e4;border-radius:13px;}
 QPushButton#ConversationTitle {text-align:left;background:transparent;border:1px solid transparent;border-radius:4px;padding:0 0 0 1px;font-size:14px;font-weight:600;color:#202020;}
 QPushButton#ConversationTitle:hover {text-decoration:underline;}
 QPushButton#ConversationTitle:focus {border-color:#878787;}
-QTableWidget#ConversationTable {border:0;border-top:1px solid #eeeeee;border-radius:0;}
-QTableWidget#ConversationTable QHeaderView::section {background:#ffffff;border-bottom:1px solid #eaeaea;color:#626262;}
+QTableWidget#ConversationTable {border:0;border-top:1px solid #e7ebe8;border-radius:0;}
+QTableWidget#ConversationTable QHeaderView::section {background:#f7f9f7;border-bottom:1px solid #e7ebe8;color:#59635d;font-weight:600;}
+QFrame#ConversationViews {background:#f4f6f4;border:1px solid #e2e8e3;border-radius:9px;}
+QFrame#ConversationViews QToolButton:checked {background:#244436;}
+QToolButton#ConversationActions:focus {border:1px solid #829287;}
+QComboBox#ConversationFilter {min-width:108px;padding-right:29px;}
+QComboBox#ConversationFilter::down-arrow {image:none;}
 QPushButton {background:#ffffff;border:1px solid #dededb;border-radius:9px;padding:10px 16px;font-weight:550;min-height:19px;}
 QPushButton:hover {background:#f4f4f2;border-color:#c8c8c5;}
 QPushButton:disabled {color:#a5a5a5;background:#f5f5f4;border-color:#e8e8e6;}
@@ -153,7 +160,7 @@ QPushButton[primary="true"]:disabled:hover {background:#ededeb;}
 QPushButton#RestoreOptions {padding-right:28px;}
 QPushButton#RestoreOptions::menu-indicator {subcontrol-position:right center;right:11px;}
 QPushButton#Nav {text-align:left;border:0;background:transparent;padding:12px 15px;border-radius:9px;font-size:14px;font-weight:500;}
-QPushButton#Nav:checked {background:#eaeae8;font-weight:650;}
+QPushButton#Nav:checked {background:#e5eee8;color:#233d2e;font-weight:650;}
 QPushButton#Nav:hover {background:#efefec;}
 QToolButton {background:transparent;border:none;border-radius:7px;padding:5px;}
 QToolButton:hover {background:#eaeae7;}
@@ -222,7 +229,9 @@ class CheckHeader(QHeaderView):
     toggled = Signal(bool)
 
     def __init__(self, parent):
-        super().__init__(Qt.Orientation.Horizontal, parent); self.checked = False
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self.check_state = Qt.CheckState.Unchecked
+        self.has_rows = False
 
     def paintSection(self, painter, rect, index):
         super().paintSection(painter, rect, index)
@@ -230,12 +239,18 @@ class CheckHeader(QHeaderView):
             option = QStyleOptionButton()
             option.rect = self.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option)
             option.rect.moveCenter(rect.center())
-            option.state = QStyle.StateFlag.State_Enabled | (QStyle.StateFlag.State_On if self.checked else QStyle.StateFlag.State_Off)
+            indicator = {Qt.CheckState.Checked: QStyle.StateFlag.State_On,
+                         Qt.CheckState.PartiallyChecked: QStyle.StateFlag.State_NoChange,
+                         Qt.CheckState.Unchecked: QStyle.StateFlag.State_Off}
+            option.state = indicator[self.check_state]
+            if self.has_rows:
+                option.state |= QStyle.StateFlag.State_Enabled
             self.style().drawControl(QStyle.ControlElement.CE_CheckBox, option, painter)
 
     def mousePressEvent(self, event):
         if self.logicalIndexAt(event.position().toPoint()) == 0:
-            self.checked = not self.checked; self.viewport().update(); self.toggled.emit(self.checked)
+            if self.has_rows:
+                self.toggled.emit(self.check_state != Qt.CheckState.Checked)
         else:
             super().mousePressEvent(event)
 
@@ -265,6 +280,21 @@ class ConversationTitle(QPushButton):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.setText(self.fontMetrics().elidedText(self.full_title, Qt.TextElideMode.ElideRight, max(0, self.width() - 4)))
+
+
+class ConversationFilter(QComboBox):
+    def __init__(self):
+        super().__init__()
+        self.setObjectName('ConversationFilter')
+        self.indicator = icon('arrow', '#647068', 12).pixmap(12, 12)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.translate(self.width() - 15, self.height() / 2)
+        painter.rotate(90)
+        painter.drawPixmap(-6, -6, self.indicator)
+        painter.end()
 
 
 class SafeBrowser(QTextBrowser):
@@ -438,7 +468,7 @@ class VaultWindow(QMainWindow):
         self.backups = []; self.current_backup = None; self.restore_manifest = None
         self.project_locations = {}; self.project_plan = None
         self.build_ui()
-        QShortcut(QKeySequence('Ctrl+F'), self, activated=self.search.setFocus)
+        QShortcut(QKeySequence('Ctrl+F'), self, activated=self.focus_conversation_search)
         QShortcut(QKeySequence('F5'), self, activated=self.refresh)
         QShortcut(QKeySequence('Ctrl+B'), self, activated=self.backup_selected)
         QShortcut(QKeySequence('Ctrl+O'), self, activated=self.choose_restore)
@@ -466,11 +496,9 @@ class VaultWindow(QMainWindow):
             item.setCursor(Qt.CursorShape.PointingHandCursor); item.clicked.connect(lambda checked=False, i=index: self.navigate(i))
             side.addWidget(item); self.nav[index] = item
         side.addStretch()
-        storage = QFrame(); storage.setObjectName('Card'); sl = QVBoxLayout(storage); sl.setContentsMargins(14, 15, 14, 15); sl.setSpacing(10)
-        heading = QHBoxLayout(); storage_icon = QLabel(); storage_icon.setPixmap(icon('database', size=17).pixmap(17, 17)); heading.addWidget(storage_icon); heading.addWidget(label('Armazenamento', size=10, bold=True)); sl.addLayout(heading)
-        self.storage_progress = QProgressBar(); self.storage_progress.setTextVisible(False); sl.addWidget(self.storage_progress)
-        self.storage_label = label('Nenhum backup ainda', 'Muted'); sl.addWidget(self.storage_label); side.addWidget(storage)
-        side.addSpacing(12); side.addWidget(label('Local · aplicativo independente', 'Muted'))
+        side.addWidget(label('Backups locais', 'SidebarStorage'))
+        self.storage_label = label('Nenhum backup salvo', 'Muted'); side.addWidget(self.storage_label)
+        side.addSpacing(10)
         side.addWidget(label('Versão ' + APP_VERSION, 'Muted')); shell.addWidget(sidebar)
         body = QVBoxLayout(); body.setContentsMargins(28, 20, 28, 16); body.setSpacing(16); shell.addLayout(body, 1)
         breadcrumb = QHBoxLayout()
@@ -491,21 +519,35 @@ class VaultWindow(QMainWindow):
         self.navigate(1)
 
     def make_dashboard(self):
-        page = QWidget(); layout = QVBoxLayout(page); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(18)
+        page = QWidget()
+        outer = QHBoxLayout(page); outer.setContentsMargins(0, 0, 0, 0)
+        content = QWidget(); content.setMaximumWidth(1020)
+        outer.addWidget(content, 1)
+        layout = QVBoxLayout(content); layout.setContentsMargins(0, 14, 0, 0); layout.setSpacing(20)
         heading = QHBoxLayout(); texts = QVBoxLayout(); texts.setSpacing(5)
         texts.addWidget(label('Conversas', 'ConversationHeading'))
         self.conversation_summary = label('Carregando conversas…', 'ConversationSummary')
         texts.addWidget(self.conversation_summary); heading.addLayout(texts, 1)
-        self.backup_button = button('Backup de todas', primary=True, callback=self.backup_selected)
+        self.backup_button = button('Criar backup de todas', primary=True, callback=self.backup_selected)
+        self.backup_button.setEnabled(False)
         heading.addWidget(self.backup_button, 0, Qt.AlignmentFlag.AlignVCenter); layout.addLayout(heading)
-        toolbar = QHBoxLayout()
-        self.search = QLineEdit(); self.search.setPlaceholderText('Buscar conversa…'); self.search.addAction(icon('search', '#96968e', 17), QLineEdit.ActionPosition.LeadingPosition); self.search.setMinimumWidth(210)
-        self.search.textChanged.connect(self.fill_chats); toolbar.addWidget(self.search)
-        self.filter = QComboBox(); self.filter.addItems(['Todas', 'Ativas', 'Arquivadas']); self.filter.currentTextChanged.connect(self.fill_chats); toolbar.addWidget(self.filter)
+        toolbar = QHBoxLayout(); toolbar.setSpacing(10)
+        self.search = QLineEdit(); self.search.setPlaceholderText('Buscar conversas'); self.search.setAccessibleName('Buscar conversas')
+        self.search.setClearButtonEnabled(True); self.search.addAction(icon('search', '#667169', 17), QLineEdit.ActionPosition.LeadingPosition)
+        self.search.setMinimumWidth(210); self.search.setMaximumWidth(390)
+        self.search.textChanged.connect(self.fill_chats); toolbar.addWidget(self.search, 1)
+        self.filter = ConversationFilter(); self.filter.setAccessibleName('Filtrar conversas por situação')
+        self.filter.addItems(['Todas', 'Ativas', 'Arquivadas']); self.filter.currentTextChanged.connect(self.fill_chats); toolbar.addWidget(self.filter)
+        toolbar.addStretch()
         self.list_toggle = tool('list', 'Exibir em lista', lambda: self.change_view(False)); self.list_toggle.setCheckable(True); self.list_toggle.setChecked(True); self.list_toggle.setIcon(icon('list', '#ffffff', 19))
         self.grid_toggle = tool('grid', 'Exibir em cartões', lambda: self.change_view(True)); self.grid_toggle.setCheckable(True)
-        toolbar.addWidget(self.list_toggle); toolbar.addWidget(self.grid_toggle); layout.addLayout(toolbar)
+        self.list_toggle.setAccessibleName('Visualização em lista'); self.grid_toggle.setAccessibleName('Visualização em cartões')
+        views = QFrame(); views.setObjectName('ConversationViews'); view_controls = QHBoxLayout(views)
+        view_controls.setContentsMargins(3, 3, 3, 3); view_controls.setSpacing(2)
+        view_controls.addWidget(self.list_toggle); view_controls.addWidget(self.grid_toggle); toolbar.addWidget(views); layout.addLayout(toolbar)
         self.chat_stack = QStackedWidget(); layout.addWidget(self.chat_stack, 1)
+        self.conversation_grid = False
+        self.conversation_checks = {}
         self.table = QTableWidget(0, 6); self.table.setObjectName('ConversationTable')
         header = CheckHeader(self.table); self.table.setHorizontalHeader(header); header.toggled.connect(self.select_all)
         self.table.setHorizontalHeaderLabels(['', 'Conversa', 'Mensagens', 'Atualizada em', 'Tamanho', ''])
@@ -519,6 +561,12 @@ class VaultWindow(QMainWindow):
         self.chat_stack.addWidget(self.table)
         self.grid_scroll = QScrollArea(); self.grid_scroll.setWidgetResizable(True); self.grid_scroll.setFrameShape(QFrame.Shape.NoFrame); self.grid_scroll.setStyleSheet('QScrollArea{background:white;}')
         self.grid_content = QWidget(); self.grid_layout = QGridLayout(self.grid_content); self.grid_layout.setContentsMargins(0, 0, 0, 0); self.grid_layout.setSpacing(14); self.grid_scroll.setWidget(self.grid_content); self.chat_stack.addWidget(self.grid_scroll)
+        empty = QWidget(); empty_layout = QVBoxLayout(empty); empty_layout.setSpacing(10); empty_layout.addStretch(1)
+        self.empty_conversations_title = label('', 'ConversationEmptyTitle')
+        empty_layout.addWidget(self.empty_conversations_title, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.empty_conversations_action = button('Limpar filtros', callback=self.resolve_empty_conversations)
+        empty_layout.addWidget(self.empty_conversations_action, 0, Qt.AlignmentFlag.AlignHCenter)
+        empty_layout.addStretch(2); self.chat_stack.addWidget(empty)
         return page
 
     def page_layout(self, title, subtitle):
@@ -773,6 +821,11 @@ class VaultWindow(QMainWindow):
     def style_table(self, table):
         table.verticalHeader().hide(); table.setShowGrid(False); table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows); table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers); table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
+    def focus_conversation_search(self):
+        self.navigate(1)
+        self.search.setFocus()
+        self.search.selectAll()
+
     def navigate(self, index):
         for i, item in self.nav.items(): item.setChecked(i == index)
         self.breadcrumb.setText(self.nav[index].text().strip())
@@ -789,11 +842,11 @@ class VaultWindow(QMainWindow):
         self.refresh_button.setEnabled(False); self.backup_button.setEnabled(False)
         task = Task(function); self.tasks.append(task)
         def finish(result):
-            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.backup_button.setEnabled(True)
+            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.selection_changed()
             self.tasks.remove(task); self.activity.setText('Tudo pronto')
             done(result)
         def fail(message):
-            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.backup_button.setEnabled(True)
+            self.busy = False; self.activity_bar.hide(); self.refresh_button.setEnabled(True); self.selection_changed()
             self.tasks.remove(task); self.activity.setText('Operação interrompida · confira o aviso')
             QMessageBox.warning(self, 'Codex Backup', message)
         task.signals.done.connect(finish); task.signals.error.connect(fail); task.signals.progress.connect(self.activity.setText); self.pool.start(task)
@@ -817,13 +870,12 @@ class VaultWindow(QMainWindow):
 
     def fill_chats(self):
         if not hasattr(self, 'table'): return
+        self.conversation_checks.clear()
         self.visible_chats = self.filtered(); self.table.setRowCount(len(self.visible_chats))
         for row, chat in enumerate(self.visible_chats):
             self.table.setRowHeight(row, 61)
             wrap = QWidget(); check_layout = QHBoxLayout(wrap); check_layout.setContentsMargins(0, 0, 0, 0)
-            check = QCheckBox(); check.setFixedSize(24, 24); check.setChecked(chat.id in self.selected)
-            check.setAccessibleName('Selecionar ' + chat.title)
-            check.stateChanged.connect(lambda state, c=chat: self.toggle_chat(c, state))
+            check = self.conversation_checkbox(chat); check.setFixedSize(24, 24)
             check_layout.addWidget(check, 0, Qt.AlignmentFlag.AlignCenter); self.table.setCellWidget(row, 0, wrap)
             name = QWidget(); name_layout = QVBoxLayout(name); name_layout.setContentsMargins(10, 4, 10, 4); name_layout.setSpacing(1)
             name_layout.addStretch()
@@ -839,10 +891,23 @@ class VaultWindow(QMainWindow):
             for col, text in [(2, str(chat.messages)), (3, date_text(chat.updated)), (4, human_size(chat.size))]:
                 item = QTableWidgetItem(text); item.setForeground(QColor('#666661')); self.table.setItem(row, col, item)
             actions = QWidget(); actions_layout = QHBoxLayout(actions); actions_layout.setContentsMargins(0, 0, 0, 0)
-            more = tool('more', 'Ações da conversa'); more.setAccessibleName('Ações de ' + chat.title)
-            more.clicked.connect(lambda checked=False, c=chat, w=more: self.chat_menu(c, w))
+            more = self.conversation_menu_button(chat)
             actions_layout.addWidget(more, 0, Qt.AlignmentFlag.AlignCenter); self.table.setCellWidget(row, 5, actions)
-        self.fill_grid(); self.selection_changed()
+        self.fill_grid(); self.update_conversation_view(); self.selection_changed()
+
+    def conversation_checkbox(self, chat):
+        check = QCheckBox()
+        check.setAccessibleName('Selecionar ' + chat.title)
+        check.setChecked(chat.id in self.selected)
+        check.toggled.connect(lambda selected: self.toggle_chat(chat, selected))
+        self.conversation_checks.setdefault(chat.id, []).append(check)
+        return check
+
+    def conversation_menu_button(self, chat):
+        more = tool('more', 'Ações da conversa'); more.setObjectName('ConversationActions')
+        more.setAccessibleName('Ações de ' + chat.title)
+        more.clicked.connect(lambda: self.chat_menu(chat, more))
+        return more
 
     def fill_grid(self):
         while self.grid_layout.count():
@@ -850,21 +915,43 @@ class VaultWindow(QMainWindow):
             if item.widget(): item.widget().deleteLater()
         for index, chat in enumerate(self.visible_chats):
             card = QFrame(); card.setObjectName('Card'); layout = QVBoxLayout(card); layout.setContentsMargins(18, 18, 18, 18); layout.setSpacing(12)
-            top = QHBoxLayout(); check = QCheckBox(); check.setAccessibleName('Selecionar ' + chat.title); check.setChecked(chat.id in self.selected); check.stateChanged.connect(lambda state, c=chat: self.toggle_chat(c, state)); top.addWidget(check); top.addStretch()
-            more = tool('more', 'Ações da conversa'); more.setAccessibleName('Ações de ' + chat.title)
-            more.clicked.connect(lambda checked=False, c=chat, w=more: self.chat_menu(c, w)); top.addWidget(more); layout.addLayout(top)
+            top = QHBoxLayout(); top.addWidget(self.conversation_checkbox(chat)); top.addStretch()
+            top.addWidget(self.conversation_menu_button(chat)); layout.addLayout(top)
             layout.addWidget(ConversationTitle(chat.title, lambda checked=False, c=chat: self.preview_chat(c)))
             layout.addWidget(label('%s mensagens · %s' % (chat.messages, human_size(chat.size)), 'Muted')); layout.addWidget(label(date_text(chat.updated), 'Muted'))
             self.grid_layout.addWidget(card, index // 3, index % 3)
         self.grid_layout.setRowStretch(len(self.visible_chats) // 3 + 1, 1)
 
     def change_view(self, grid):
-        self.chat_stack.setCurrentIndex(1 if grid else 0); self.list_toggle.setChecked(not grid); self.grid_toggle.setChecked(grid)
+        self.conversation_grid = grid
+        self.update_conversation_view()
+        self.list_toggle.setChecked(not grid); self.grid_toggle.setChecked(grid)
         self.list_toggle.setIcon(icon('list', '#ffffff' if not grid else '#333333', 19)); self.grid_toggle.setIcon(icon('grid', '#ffffff' if grid else '#333333', 19))
+
+    def update_conversation_view(self):
+        if self.catalog is None or self.visible_chats:
+            self.chat_stack.setCurrentIndex(int(self.conversation_grid))
+            return
+        has_conversations = bool(self.catalog.chats)
+        self.empty_conversations_title.setText('Nenhum resultado' if has_conversations else 'Nenhuma conversa neste perfil')
+        self.empty_conversations_action.setText('Limpar filtros' if has_conversations else 'Abrir configurações')
+        self.chat_stack.setCurrentIndex(2)
+
+    def resolve_empty_conversations(self):
+        if self.catalog and self.catalog.chats:
+            with QSignalBlocker(self.search), QSignalBlocker(self.filter):
+                self.search.clear(); self.filter.setCurrentIndex(0)
+            self.fill_chats()
+            self.search.setFocus()
+        else:
+            self.navigate(6)
 
     def toggle_chat(self, chat, state):
         if state: self.selected.add(chat.id)
         else: self.selected.discard(chat.id)
+        for check in self.conversation_checks[chat.id]:
+            with QSignalBlocker(check):
+                check.setChecked(state)
         self.selection_changed()
 
     def select_all(self, selected):
@@ -874,6 +961,13 @@ class VaultWindow(QMainWindow):
         self.fill_chats()
 
     def selection_changed(self):
+        header = self.table.horizontalHeader()
+        selected_visible = sum(chat.id in self.selected for chat in self.visible_chats)
+        header.has_rows = bool(self.visible_chats)
+        header.check_state = Qt.CheckState.Unchecked
+        if selected_visible:
+            header.check_state = Qt.CheckState.Checked if selected_visible == len(self.visible_chats) else Qt.CheckState.PartiallyChecked
+        header.viewport().update()
         chats = [c for c in (self.catalog.chats if self.catalog else []) if c.id in self.selected]
         if chats:
             count = len(chats)
@@ -881,11 +975,15 @@ class VaultWindow(QMainWindow):
         elif self.catalog:
             count = len(self.catalog.chats)
             conversations = '1 conversa' if count == 1 else f'{count} conversas'
-            summary = f'{conversations} · {human_size(sum(c.size for c in self.catalog.chats))}' if count else 'Nenhuma conversa encontrada neste perfil'
+            if len(self.visible_chats) != count:
+                summary = f'{len(self.visible_chats)} de {conversations}'
+            else:
+                summary = f'{conversations} · {human_size(sum(c.size for c in self.catalog.chats))}' if count else 'Conversas locais do Codex'
         else:
             summary = 'Carregando conversas…'
         self.conversation_summary.setText(summary)
-        self.backup_button.setText('Criar backup' if chats else 'Backup de todas')
+        self.backup_button.setText('Criar backup' if chats else 'Criar backup de todas')
+        self.backup_button.setEnabled(bool(self.catalog and self.catalog.chats and not self.busy))
 
     def preview_chat(self, chat):
         if chat.warning:
@@ -960,10 +1058,9 @@ class VaultWindow(QMainWindow):
             layout.addWidget(tool('shield', 'Verificar todos os arquivos', lambda checked=False, p=path: self.verify_backup(p)))
             layout.addWidget(tool('restore', 'Preparar restauração', lambda checked=False, p=path: self.load_backup(p))); self.backup_table.setCellWidget(row, 4, actions)
         stored = sum(entry.st_size for entry in entries.values())
-        self.storage_label.setText('%s em %s backup%s' % (human_size(stored), len(self.backups), 's' if len(self.backups) != 1 else ''))
-        storage = QStorageInfo(str(self.backup_dir if self.backup_dir.exists() else Path.home()))
-        self.storage_progress.setRange(0, 100); self.storage_progress.setValue(int(100 * (storage.bytesTotal() - storage.bytesAvailable()) / max(1, storage.bytesTotal())))
-        self.storage_progress.setToolTip('Uso do disco local: %s disponíveis' % human_size(storage.bytesAvailable()))
+        count = len(self.backups)
+        copies = '1 backup' if count == 1 else f'{count} backups'
+        self.storage_label.setText(f'{copies} · {human_size(stored)}' if count else 'Nenhum backup salvo')
 
     def verify_backup(self, path):
         def done(manifest):
