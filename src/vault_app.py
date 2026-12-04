@@ -190,6 +190,8 @@ QTableWidget[workspaceTable="true"] QHeaderView::section {background:#f7f9f7;bor
 QTableWidget#RestoreTable QHeaderView::section {padding:8px 10px;}
 QFrame#ConversationViews {background:#f4f6f4;border:1px solid #e2e8e3;border-radius:9px;}
 QFrame#ConversationViews QToolButton:checked {background:#244436;}
+QToolButton#ConversationActions, QToolButton#ConversationActions:hover {background:transparent;border:1px solid transparent;}
+QToolButton#ConversationActions:pressed {background:#e6ede8;}
 QToolButton#ConversationActions:focus {border:1px solid #829287;}
 QComboBox#ConversationFilter {min-width:108px;padding-right:29px;}
 QComboBox#ConversationFilter::down-arrow {image:none;}
