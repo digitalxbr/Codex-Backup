@@ -68,6 +68,7 @@ ICONS = {
     'refresh': '<path d="M20 7a9 9 0 0 0-15-2L2 8m0-6v6h6M4 17a9 9 0 0 0 15 2l3-3m0 6v-6h-6"/>',
     'arrow': '<path d="m9 5 7 7-7 7"/>',
     'left': '<path d="m15 5-7 7 7 7"/>',
+    'stop': '<rect x="6" y="6" width="12" height="12" rx="2"/>',
     'plus': '<path d="M12 4v16M4 12h16"/>',
     'image': '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-6 4 4 3-3 5 5"/>',
     'export': '<path d="M13 3h8v8m0-8L10 14M9 4H3v17h17v-6"/>',
@@ -199,6 +200,12 @@ QFrame#CloudToolbar {background:white;border-bottom:1px solid #dfe8e4;}
 QLineEdit#CloudLocation {background:#f0f5f3;color:#29473e;border:1px solid #dce8e2;border-radius:15px;padding:7px 12px;}
 QLineEdit#CloudLocation:focus {background:#ffffff;border-color:#438674;}
 QLabel#CloudQuiet {color:#546b63;font-size:12px;}
+QFrame#CloudStatus {background:#f7faf8;border-bottom:1px solid #e3ece6;}
+QPushButton#CloudRetry {padding:4px 10px;min-height:18px;}
+QToolButton#CloudZoom {min-width:44px;padding:4px 12px 4px 6px;color:#355549;}
+QToolButton#CloudZoom::menu-indicator {subcontrol-position:right center;right:1px;}
+QProgressBar#CloudProgress {border:0;background:#e5ece7;border-radius:0;min-height:2px;max-height:2px;}
+QProgressBar#CloudProgress::chunk {background:#46735e;border-radius:0;}
 '''
 
 
@@ -611,7 +618,7 @@ class VaultWindow(QMainWindow):
         return page
 
     def make_cloud(self):
-        page, workspace = self.page_layout('Nuvem', 'Abra seus serviços de armazenamento em abas dentro do aplicativo.', wide=True)
+        page, workspace = self.page_layout('Nuvem', '', wide=True)
         browser = QFrame()
         browser.setObjectName('CloudBrowser')
         layout = QVBoxLayout(browser)
@@ -647,7 +654,8 @@ class VaultWindow(QMainWindow):
         self.cloud_back.setAccessibleName('Voltar')
         toolbar_row.addWidget(self.cloud_back)
         self.cloud_forward = tool('arrow', 'Avançar', lambda: self.current_cloud_view().forward())
-        self.cloud_reload = tool('refresh', 'Atualizar página', lambda: self.current_cloud_view().reload())
+        self.cloud_reload = tool('refresh', 'Recarregar página', self.reload_or_stop_cloud)
+        self.cloud_reload_icons = {False: self.cloud_reload.icon(), True: icon('stop', size=19)}
         self.cloud_forward.setAccessibleName('Avançar'); self.cloud_reload.setAccessibleName('Atualizar página')
         toolbar_row.addWidget(self.cloud_forward)
         toolbar_row.addWidget(self.cloud_reload)
@@ -656,16 +664,30 @@ class VaultWindow(QMainWindow):
         self.cloud_location.setAccessibleName('Endereço da página')
         self.cloud_location.setReadOnly(True)
         toolbar_row.addWidget(self.cloud_location, 1)
+        self.cloud_zoom = QToolButton(); self.cloud_zoom.setObjectName('CloudZoom')
+        self.cloud_zoom.setAccessibleName('Zoom da página'); self.cloud_zoom.setToolTip('Zoom da página')
+        self.cloud_zoom.setText('100%'); self.cloud_zoom.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        zoom_menu = QMenu(self.cloud_zoom)
+        for percentage in (80, 90, 100, 110, 125, 150):
+            zoom_menu.addAction(f'{percentage}%', lambda checked=False, value=percentage: self.set_cloud_zoom(value))
+        self.cloud_zoom.setMenu(zoom_menu); toolbar_row.addWidget(self.cloud_zoom)
         self.cloud_external = tool('export', 'Abrir serviço no navegador padrão', self.open_cloud_externally)
         self.cloud_external.setAccessibleName('Abrir serviço no navegador padrão')
         toolbar_row.addWidget(self.cloud_external)
         layout.addWidget(toolbar)
 
+        self.cloud_progress = QProgressBar(); self.cloud_progress.setObjectName('CloudProgress')
+        self.cloud_progress.setRange(0, 100); self.cloud_progress.setTextVisible(False)
+        self.cloud_progress.setAccessibleName('Progresso de carregamento')
+        layout.addWidget(self.cloud_progress)
+        self.cloud_status = QFrame(); self.cloud_status.setObjectName('CloudStatus')
+        status_row = QHBoxLayout(self.cloud_status); status_row.setContentsMargins(14, 5, 14, 5)
         self.cloud_web_note = label('', 'CloudQuiet')
         self.cloud_web_note.setWordWrap(True)
-        self.cloud_web_note.setContentsMargins(15, 6, 15, 6)
-        self.cloud_web_note.hide()
-        layout.addWidget(self.cloud_web_note)
+        status_row.addWidget(self.cloud_web_note, 1)
+        self.cloud_retry = button('Tentar novamente', callback=self.reload_or_stop_cloud)
+        self.cloud_retry.setObjectName('CloudRetry'); status_row.addWidget(self.cloud_retry)
+        self.cloud_status.hide(); layout.addWidget(self.cloud_status)
         self.cloud_sections = QStackedWidget()
         self.cloud_profile = None
         for _ in CLOUD_TABS:
@@ -682,31 +704,36 @@ class VaultWindow(QMainWindow):
         self.cloud_sections.setCurrentIndex(index)
         page = self.cloud_sections.currentWidget()
         if page.layout().count() == 0:
-            view = self.make_cloud_view(page)
-            view.service_url = QUrl(CLOUD_TABS[index][2])
+            view = self.make_cloud_view(page, QUrl(CLOUD_TABS[index][2]))
             page.layout().addWidget(view)
             view.load(view.service_url)
         self.update_cloud_address()
 
-    def make_cloud_view(self, parent):
+    def make_cloud_view(self, parent, service_url):
         if self.cloud_profile is None:
             self.cloud_profile = browser_profile(app_data() / 'cloud-browser', self)
             self.cloud_profile.downloadRequested.connect(lambda request: save_web_download(request, self, self.activity))
-        view = CloudView(self.cloud_profile, parent)
-        view.load_failed = False
-        view.urlChanged.connect(lambda: self.update_cloud_address())
-        view.loadStarted.connect(lambda: self.cloud_load_result(view, True))
-        view.loadFinished.connect(lambda ok: self.cloud_load_result(view, ok))
+        view = CloudView(self.cloud_profile, service_url, parent)
+        view.navigation_changed.connect(lambda: self.update_cloud_address() if view is self.current_cloud_view() else None)
         view.page().newWindowRequested.connect(lambda request: self.open_cloud_popup(view, request))
         return view
 
     def current_cloud_view(self):
         return self.cloud_sections.currentWidget().findChild(CloudView)
 
-    def cloud_load_result(self, view, ok):
-        view.load_failed = not ok
-        if view is self.current_cloud_view():
-            self.update_cloud_address()
+    def reload_or_stop_cloud(self):
+        view = self.current_cloud_view()
+        if view is not None:
+            if view.state in ('loading', 'slow'):
+                view.stop_loading()
+            else:
+                view.refresh_page()
+
+    def set_cloud_zoom(self, percentage):
+        view = self.current_cloud_view()
+        if view is not None:
+            view.setZoomFactor(percentage / 100)
+            self.cloud_zoom.setText(f'{percentage}%')
 
     def update_cloud_address(self):
         view = self.current_cloud_view()
@@ -714,28 +741,45 @@ class VaultWindow(QMainWindow):
         self.cloud_forward.setEnabled(bool(view and view.history().canGoForward()))
         self.cloud_reload.setEnabled(view is not None)
         self.cloud_external.setEnabled(view is not None)
+        self.cloud_zoom.setEnabled(view is not None)
+        loading = bool(view and view.state in ('loading', 'slow'))
+        recoverable = bool(view and view.state in ('failed', 'crashed', 'stopped'))
+        reload_label = 'Parar carregamento' if loading else 'Recarregar página'
+        if self.cloud_reload.toolTip() != reload_label:
+            self.cloud_reload.setToolTip(reload_label); self.cloud_reload.setAccessibleName(reload_label)
+            self.cloud_reload.setIcon(self.cloud_reload_icons[loading])
+        self.cloud_progress.setValue(min(view.progress, 98) if loading else 0)
+        self.cloud_retry.setVisible(recoverable)
         address = ''
         message = ''
         if view:
-            url = view.url()
-            address = url.toDisplayString() if url.host() else view.service_url.toDisplayString()
-            if view.page().isLoading():
-                message = 'Carregando página…'
-            elif url.host() == 'accounts.google.com':
-                message = 'Se o Google bloquear o login nesta aba, use o botão para abrir o serviço no navegador padrão.'
-            elif view.load_failed:
-                message = 'A página não carregou. Atualize a aba para tentar de novo.'
+            url = view.display_url
+            address = url.toDisplayString(
+                QUrl.ComponentFormattingOption.PrettyDecoded
+                | QUrl.UrlFormattingOption.RemoveUserInfo
+                | QUrl.UrlFormattingOption.RemoveQuery
+                | QUrl.UrlFormattingOption.RemoveFragment
+            )
+            self.cloud_zoom.setText(f'{round(view.zoomFactor() * 100)}%')
+            message = {
+                'slow': 'A página está demorando. Você pode mudar de aba enquanto ela carrega.',
+                'failed': 'Não foi possível carregar a página. Confira a conexão e tente novamente.',
+                'crashed': 'A página parou de responder. Reabra esta aba para continuar.',
+                'stopped': 'Carregamento interrompido.',
+            }.get(view.state, '')
+            if not message and not loading and url.host() == 'accounts.google.com':
+                message = 'Se o Google bloquear o login, abra o Drive no navegador padrão.'
         if self.cloud_location.text() != address:
             self.cloud_location.setText(address)
             self.cloud_location.setCursorPosition(0)
         self.cloud_web_note.setText(message)
-        self.cloud_web_note.setVisible(bool(message))
+        self.cloud_status.setVisible(bool(message))
 
     def open_cloud_externally(self):
         view = self.current_cloud_view()
         if view and not QDesktopServices.openUrl(view.service_url):
             self.cloud_web_note.setText('O Windows não conseguiu abrir o navegador padrão.')
-            self.cloud_web_note.show()
+            self.cloud_status.show()
 
     def open_cloud_popup(self, opener, request):
         url = request.requestedUrl()

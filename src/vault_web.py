@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from PySide6.QtCore import QLockFile, QStandardPaths
+from PySide6.QtCore import QLockFile, QStandardPaths, QTimer, QUrl, Signal
 from PySide6.QtWidgets import QFileDialog
-from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEnginePage, QWebEngineProfile, QWebEngineSettings
+from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEngineLoadingInfo, QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
 
@@ -12,12 +12,80 @@ class CloudPage(QWebEnginePage):
 
 
 class CloudView(QWebEngineView):
-    def __init__(self, profile, parent=None):
+    navigation_changed = Signal()
+
+    def __init__(self, profile, service_url, parent=None):
         super().__init__(parent)
+        self.service_url = QUrl(service_url)
+        self.state = 'ready'
+        self.progress = 0
+        self.requested_stop = False
+        self.display_url = QUrl(self.service_url)
         self.setPage(CloudPage(profile, self))
         settings = self.settings()
         settings.setAttribute(QWebEngineSettings.WebAttribute.NavigateOnDropEnabled, False)
         settings.setUnknownUrlSchemePolicy(QWebEngineSettings.UnknownUrlSchemePolicy.DisallowUnknownUrlSchemes)
+        self.slow_timer = QTimer(self)
+        self.slow_timer.setSingleShot(True)
+        self.slow_timer.setInterval(20000)
+        self.slow_timer.timeout.connect(self.mark_slow)
+        self.page().loadingChanged.connect(self.on_loading_changed)
+        self.loadProgress.connect(self.on_progress)
+        self.urlChanged.connect(self.on_url_changed)
+        self.renderProcessTerminated.connect(self.on_renderer_terminated)
+
+    def on_url_changed(self, url):
+        if url.scheme() == 'https' and url.host():
+            self.display_url = QUrl(url)
+        self.navigation_changed.emit()
+
+    def on_loading_changed(self, info):
+        status = QWebEngineLoadingInfo.LoadStatus
+        event = info.status()
+        if event == status.LoadStartedStatus:
+            self.state = 'loading'
+            self.progress = 0
+            self.requested_stop = False
+            self.slow_timer.start()
+        else:
+            self.slow_timer.stop()
+            if self.state in ('crashed', 'failed') and event == status.LoadStoppedStatus:
+                return
+            if event == status.LoadFailedStatus and not self.requested_stop:
+                failed_url = info.url()
+                if failed_url.scheme() == 'https' and failed_url.host():
+                    self.display_url = QUrl(failed_url)
+                self.state = 'failed'
+            elif self.requested_stop and not info.isDownload():
+                self.state = 'stopped'
+            else:
+                self.state = 'ready'
+            self.requested_stop = False
+        self.navigation_changed.emit()
+
+    def on_progress(self, value):
+        self.progress = value
+        self.navigation_changed.emit()
+
+    def mark_slow(self):
+        if self.state == 'loading':
+            self.state = 'slow'
+            self.navigation_changed.emit()
+
+    def on_renderer_terminated(self, *_):
+        self.slow_timer.stop()
+        self.state = 'crashed'
+        self.navigation_changed.emit()
+
+    def stop_loading(self):
+        self.requested_stop = True
+        self.stop()
+
+    def refresh_page(self):
+        if self.state in ('failed', 'crashed', 'stopped'):
+            self.load(self.display_url)
+        else:
+            self.reload()
 
 
 def browser_profile(root, parent):
