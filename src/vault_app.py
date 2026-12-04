@@ -171,10 +171,11 @@ QToolButton[windowControl="true"]:focus {border:1px solid #82998b;}
 QToolButton#CloseWindow:hover {background:#f4dcd8;}
 QFrame#Sidebar {background:#f8f9f8;border-right:1px solid #e6e9e6;}
 QFrame#SidebarDivider {background:#e5e9e5;}
-QFrame#SidebarInfo {border-top:1px solid #e5e9e5;}
-QLabel#SidebarStorage {font-size:12px;font-weight:600;color:#3d4841;}
-QLabel#SidebarDetails {font-size:12px;color:#58635b;}
-QLabel#SidebarVersion {font-size:11px;color:#616b64;}
+QFrame#SidebarBackupCard {background:#ffffff;border:1px solid #e2e8e3;border-radius:10px;}
+QLabel#SidebarBackupIcon {background:#edf2ee;border-radius:7px;}
+QLabel#SidebarStorage {font-size:13px;font-weight:650;color:#304039;}
+QLabel#SidebarDetails {font-size:12px;color:#526259;}
+QLabel#SidebarVersion {font-size:11px;color:#627169;padding-left:4px;}
 QLabel#Muted {color:#646e67;font-size:12px;}
 QLabel#PageTitle {font-size:36px;font-weight:650;color:#202521;}
 QLabel#ConversationSummary {font-size:14px;color:#59635d;}
@@ -719,21 +720,29 @@ class VaultWindow(ChromeWindow):
             self.side_layout.addWidget(item)
 
         self.side_layout.addStretch()
-        self.sidebar_info = QFrame()
-        self.sidebar_info.setObjectName('SidebarInfo')
+        self.sidebar_info = QWidget()
         info = QVBoxLayout(self.sidebar_info)
-        info.setContentsMargins(5, 12, 5, 0)
-        info.setSpacing(4)
-        storage_heading = QHBoxLayout()
-        storage_heading.addWidget(label('Backups locais', 'SidebarStorage'), 1)
-        version = label(APP_VERSION, 'SidebarVersion')
-        version.setAccessibleName(f'Versão {APP_VERSION}')
-        version.setToolTip(f'Versão {APP_VERSION}')
-        storage_heading.addWidget(version)
-        info.addLayout(storage_heading)
+        info.setContentsMargins(0, 0, 0, 0)
+        info.setSpacing(9)
+        backup_card = QFrame()
+        backup_card.setObjectName('SidebarBackupCard')
+        card_row = QHBoxLayout(backup_card)
+        card_row.setContentsMargins(10, 10, 10, 10)
+        card_row.setSpacing(9)
+        mark = label('', 'SidebarBackupIcon')
+        mark.setFixedSize(29, 29)
+        mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        mark.setPixmap(icon('layers', '#49675a', 16).pixmap(16, 16))
+        card_row.addWidget(mark)
+        storage_text = QVBoxLayout()
+        storage_text.setSpacing(3)
+        storage_text.addWidget(label('Backups locais', 'SidebarStorage'))
         self.storage_label = label('Nenhum backup salvo', 'SidebarDetails')
         self.storage_label.setWordWrap(True)
-        info.addWidget(self.storage_label)
+        storage_text.addWidget(self.storage_label)
+        card_row.addLayout(storage_text, 1)
+        info.addWidget(backup_card)
+        info.addWidget(label(f'Versão {APP_VERSION}', 'SidebarVersion'))
         self.side_layout.addWidget(self.sidebar_info)
         return self.sidebar
 
