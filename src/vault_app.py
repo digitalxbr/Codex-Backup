@@ -554,6 +554,7 @@ class VaultWindow(ChromeWindow):
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint |
                             Qt.WindowType.WindowMinMaxButtonsHint | Qt.WindowType.WindowCloseButtonHint)
         self.setWindowTitle('Codex Backup')
+        self.setWindowIcon(QApplication.windowIcon())
         self.resize(1370, 910); self.setMinimumSize(1060, 720)
         self.settings_file = app_data() / 'settings.json'
         try:
