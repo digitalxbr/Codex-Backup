@@ -1,9 +1,31 @@
 from pathlib import Path
+import re
+from urllib.parse import urlencode
 
-from PySide6.QtCore import QLockFile, QStandardPaths
+from PySide6.QtCore import QLockFile, QStandardPaths, QUrl
 from PySide6.QtWidgets import QFileDialog
 from PySide6.QtWebEngineCore import QWebEngineDownloadRequest, QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
+
+
+def browser_input_url(text):
+    text = text.strip()
+    if not text:
+        return QUrl()
+    if re.match(r'^(?:[a-z]:[\\/]|file:|data:|javascript:|blob:|about:|\\\\)', text, re.IGNORECASE):
+        raise ValueError('Digite um endereço HTTPS ou um termo de busca.')
+
+    if re.match(r'^[a-z][a-z0-9+.-]*://', text, re.IGNORECASE):
+        url = QUrl(text, QUrl.ParsingMode.StrictMode)
+        if url.scheme() != 'https' or not url.isValid() or not url.host() or url.userInfo():
+            raise ValueError('Digite um endereço HTTPS válido.')
+        return url
+
+    if not any(character.isspace() for character in text):
+        url = QUrl('https://' + text, QUrl.ParsingMode.StrictMode)
+        if url.isValid() and '.' in url.host() and not url.userInfo():
+            return url
+    return QUrl('https://www.google.com/search?' + urlencode({'q': text}))
 
 
 class CloudPage(QWebEnginePage):
